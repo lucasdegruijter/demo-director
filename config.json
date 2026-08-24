@@ -1,0 +1,96 @@
+{
+  "$comment": "Copy of the defaults. Secrets belong in .env, never here.",
+
+  "target": {
+    "baseUrl": "https://app.example.com",
+    "environment": "demo",
+    "startPath": "/{environment}/home",
+    "viewPath": "/{environment}/process?start=App.EntityList&title=Medewerker"
+  },
+
+  "futurize": {
+    "enabled": true,
+    "localBundleUrl": "http://localhost:2000",
+    "stripCsp": true
+  },
+
+  "browser": {
+    "viewport": { "width": 1600, "height": 900 },
+    "windowPosition": { "x": 40, "y": 60 },
+    "locale": "nl-NL",
+    "timezone": "Europe/Amsterdam",
+    "storageState": "state/auth.json",
+    "slowMoMs": 0,
+    "loginTile": "agent"
+  },
+
+  "capture": {
+    "mode": "screen",
+    "fps": 30,
+    "crf": 18,
+    "preset": "medium",
+    "captureCursor": false,
+    "captureClicks": false,
+    "display": "auto",
+    "crop": "auto",
+    "leadInMs": 900,
+    "tailMs": 1200
+  },
+
+  "voice": {
+    "provider": "openai",
+    "language": "nl-NL",
+    "speed": 1,
+    "elevenlabs": {
+      "voiceId": "dLPO5AsXc3FZDbTh1IKa",
+      "modelId": "eleven_multilingual_v2",
+      "stability": 0.45,
+      "similarityBoost": 0.8,
+      "style": 0.1
+    },
+    "openai": {
+      "model": "gpt-4o-mini-tts",
+      "voice": "cedar",
+      "instructions": "Spreek vloeiend Nederlands als moedertaalspreker, met een rustig, professioneel en vriendelijk tempo. Je presenteert een productdemo aan collega's: leg uit, jaag niet, en leg lichte nadruk op de functionaliteit die je benoemt. Spreek 'Profit Web' uit als een merknaam."
+    },
+    "azure": {
+      "region": "westeurope",
+      "voice": "nl-NL-FennaNeural"
+    },
+    "say": {
+      "voice": "Xander",
+      "rate": 175
+    },
+    "manual": {
+      "dir": "voice/manual",
+      "inputDevice": null,
+      "fallbackProvider": "openai"
+    }
+  },
+
+  "pacing": {
+    "beatPadMs": 450,
+    "sceneGapMs": 700,
+    "cardMs": 2600,
+    "minBeatMs": 1200
+  },
+
+  "theme": {
+    "accent": "#0079c1",
+    "cardBackground": "#005FAA",
+    "font": "-apple-system, 'Segoe UI', Roboto, sans-serif",
+    "captions": true
+  },
+
+  "output": {
+    "dir": "out",
+    "resolution": "1920x1080",
+    "finalName": "profitweb-weergaven-delivery-demo.mp4"
+  },
+
+  "board": {
+    "owner": "your-org",
+    "number": 152,
+    "doneStatus": "Done"
+  }
+}

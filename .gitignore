@@ -1,0 +1,14 @@
+node_modules/
+.DS_Store
+
+# Secrets and machine-specific configuration
+.env
+config.local.json
+state/
+
+# Recorded and rendered artefacts
+out/
+
+# Voice-over takes are large binaries; only the drift manifest is worth tracking.
+voice/manual/*
+!voice/manual/manifest.json

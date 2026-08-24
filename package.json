@@ -1,0 +1,26 @@
+{
+  "name": "demo-director",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Scripted screen-demo recorder: Playwright drives the app, ffmpeg records it, one audio clip per spoken line.",
+  "scripts": {
+    "auth": "node src/cli.mjs auth",
+    "probe": "node src/cli.mjs probe",
+    "board": "node src/cli.mjs board",
+    "coverage": "node src/cli.mjs coverage",
+    "list": "node src/cli.mjs list",
+    "voice": "node src/cli.mjs voice",
+    "vo:sheet": "node src/cli.mjs vo:sheet",
+    "vo:record": "node src/cli.mjs vo:record",
+    "vo:check": "node src/cli.mjs vo:check",
+    "record": "node src/cli.mjs record",
+    "render": "node src/cli.mjs render",
+    "demo": "node src/cli.mjs all",
+    "doctor": "node src/cli.mjs doctor"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0",
+    "yaml": "^2.6.0"
+  }
+}

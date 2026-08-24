@@ -1,0 +1,15 @@
+{
+  "target": {
+    "baseUrl": "http://localhost:7170",
+    "environment": "erp1"
+  },
+  "futurize": {
+    "enabled": false
+  },
+  "voice": {
+    "provider": "manual",
+    "manual": {
+      "inputDevice": null
+    }
+  }
+}
