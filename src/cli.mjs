@@ -13,6 +13,7 @@ import {
 } from "./voiceover.mjs";
 import { syncBoard, coverage } from "./board.mjs";
 import { probe } from "./probe.mjs";
+import { getAdapter } from "./adapters/index.mjs";
 import { captureBackend } from "./capture.mjs";
 import { run } from "./shell.mjs";
 
@@ -49,7 +50,7 @@ try {
 }
 if (config) {
   if (args.host) config.target.baseUrl = args.host;
-  if (args["no-futurize"]) config.futurize.enabled = false;
+  if (args["no-futurize"] && config.futurize) config.futurize.enabled = false;
   if (args.voice) config.voice.provider = args.voice;
   if (args.capture) config.capture.mode = args.capture;
 }
@@ -288,23 +289,12 @@ async function doctor() {
   checks.push(["gh", await has("gh", ["--version"])]);
   checks.push(["session stored", existsSync(config.paths.stateFile)]);
 
-  let bundle = false;
-  if (config.futurize.enabled) {
-    try {
-      bundle = (
-        await fetch(`${config.futurize.localBundleUrl}/podium-js.js`, {
-          method: "HEAD",
-        })
-      ).ok;
-    } catch {
-      bundle = false;
-    }
-    checks.push([
-      `local podium-js bundle (${config.futurize.localBundleUrl})`,
-      bundle,
-    ]);
-  } else {
-    console.log("ℹ️  futurizer disabled — recording the deployed frontend.");
+  const hints = [];
+  for (const [label, ok, hint] of await getAdapter(config).doctorChecks(
+    config,
+  )) {
+    checks.push([label, ok]);
+    if (!ok && hint) hints.push(hint);
   }
 
   let host = false;
@@ -328,10 +318,5 @@ async function doctor() {
         (report.drifted.length ? `, ${report.drifted.length} outdated` : ""),
     );
   }
-  if (!bundle && config.futurize.enabled) {
-    console.log(
-      "\n💡 Start the local bundle from the focus repo:\n" +
-        "   pnpm -s run services:start podium-js-bundle podium-js-playground-server",
-    );
-  }
+  for (const hint of hints) console.log(`\n💡 ${hint}`);
 }

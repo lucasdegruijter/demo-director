@@ -1,0 +1,9 @@
+title: Generic adapter smoke test
+target:
+  baseUrl: https://example.com
+  startPath: /
+app:
+  adapter: generic
+  readySelector: h1
+futurize:
+  enabled: false

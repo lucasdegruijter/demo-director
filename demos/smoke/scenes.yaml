@@ -1,0 +1,17 @@
+title: Generic adapter smoke test
+
+scenes:
+  - id: hello
+    title: A plain web page
+    card: false
+    setup:
+      - goto: start
+      - waitFor: "h1"
+    beats:
+      - do:
+          - highlight: { target: "h1", label: "Kop" }
+          - wait: 400
+          - clearHighlight
+      - do:
+          - goto: "/"
+          - waitFor: "h1"

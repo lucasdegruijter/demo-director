@@ -8,6 +8,12 @@
     "viewPath": ""
   },
 
+  "app": {
+    "adapter": "generic",
+    "readySelector": null,
+    "loginSelector": null
+  },
+
   "futurize": {
     "enabled": true,
     "localBundleUrl": "http://localhost:2000",

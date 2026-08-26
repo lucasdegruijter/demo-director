@@ -1,4 +1,6 @@
 import { sleep } from "./shell.mjs";
+import { fillVars } from "./config.mjs";
+import { adapterFor } from "./adapters/index.mjs";
 
 const easeInOut = (t) =>
   t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -19,105 +21,6 @@ function locate(page, spec) {
   throw new Error(`cannot resolve target: ${JSON.stringify(spec)}`);
 }
 
-/**
- * Moves the pointer along an eased path instead of teleporting, and keeps the drawn cursor in sync.
- * Playwright dispatches mouse events through CDP without moving the real OS pointer, so the overlay
- * cursor is what the recording actually shows.
- */
-async function glide(page, x, y, { steps = 26, settleMs = 90 } = {}) {
-  const from = page.__demoCursor ?? { x: x - 240, y: y - 160 };
-  for (let i = 1; i <= steps; i += 1) {
-    const t = easeInOut(i / steps);
-    const at = { x: from.x + (x - from.x) * t, y: from.y + (y - from.y) * t };
-    await page.mouse.move(at.x, at.y);
-    await page
-      .evaluate((p) => window.__demo?.cursor(p.x, p.y), at)
-      .catch(() => {});
-    await sleep(8);
-  }
-  page.__demoCursor = { x, y };
-  await sleep(settleMs);
-}
-
-async function pointAt(page, spec, options = {}) {
-  // A single-key action puts { target, ... } in `value`, so unwrap it here.
-  const target = spec?.target ?? spec;
-  const locator = locate(page, target);
-  await locator
-    .scrollIntoViewIfNeeded({ timeout: options.timeout ?? 15000 })
-    .catch(() => {});
-  const box = await locator.boundingBox({ timeout: options.timeout ?? 15000 });
-  if (!box) throw new Error(`target has no box: ${JSON.stringify(target)}`);
-  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  await glide(page, point.x, point.y, options);
-  return { locator, point };
-}
-
-const overlay = (page, fn, ...args) =>
-  page.evaluate(fn, ...args).catch(() => {});
-
-const appIsRunning = (page) =>
-  page.evaluate(() => !!window.afasApp?.dev?.navigate).catch(() => false);
-
-/**
- * The development build announces that Profit has no private key for the data with a modal, and
- * leaves the view spinning until it is acknowledged. It is build noise, not a failure.
- */
-async function dismissDevKeyDialog(page) {
-  const dialog = page.locator('afas-dialog:has-text("Duplicate key found")');
-  try {
-    await dialog.waitFor({ state: "visible", timeout: 6000 });
-    await dialog.getByRole("button", { name: "OK" }).click({ timeout: 3000 });
-  } catch {
-    // No dialog on this view.
-  }
-}
-
-/** Client-side navigation through the app's router. Returns false when it is not usable. */
-async function inAppNavigate(page, url, prefix) {
-  try {
-    if (new URL(url).origin !== new URL(page.url()).origin) return false;
-  } catch {
-    return false;
-  }
-  return page
-    .evaluate(
-      ([full, root]) => {
-        const target = new URL(full);
-        // The router expects a decoded path below the environment segment, which afasApp.rootPath
-        // does not include — it is "/" even when the app is served from /erp1.
-        const query = target.search
-          ? `?${[...target.searchParams].map(([k, v]) => `${k}=${v}`).join("&")}`
-          : "";
-        let path = decodeURI(target.pathname) + query + target.hash;
-        if (root && path.startsWith(root))
-          path = path.slice(root.length) || "/";
-        window.afasApp.dev.navigate(path);
-        return true;
-      },
-      [url, prefix],
-    )
-    .catch(() => false);
-}
-
-/**
- * The router silently drops a navigation now and then, leaving the app on the page it was already
- * showing. Every action that follows then runs against the wrong screen, so confirm the landing.
- */
-async function navigatedTo(page, url) {
-  const wanted = new URL(url);
-  const start = wanted.searchParams.get("start");
-  for (let attempt = 0; attempt < 24; attempt += 1) {
-    const current = new URL(page.url());
-    const arrived = start
-      ? current.searchParams.get("start") === start
-      : decodeURI(current.pathname) === decodeURI(wanted.pathname);
-    if (arrived) return true;
-    await sleep(500);
-  }
-  return false;
-}
-
 export function normaliseAction(raw) {
   if (typeof raw === "string")
     return { type: "wait", value: Number(raw) || 500 };
@@ -130,6 +33,7 @@ export function normaliseAction(raw) {
 
 export async function runAction(ctx, rawAction) {
   const { page, config } = ctx;
+  const adapter = ctx.adapter ?? adapterFor(page, config);
   const action = normaliseAction(rawAction);
   const value = action.value;
 
@@ -142,50 +46,20 @@ export async function runAction(ctx, rawAction) {
       const target = named[value] ?? value;
       const url = /^https?:/i.test(target)
         ? target
-        : new URL(
-            target.replace("{environment}", config.target.environment),
-            config.target.baseUrl,
-          ).toString();
-      // The app keeps the running process when only the query string changes, so a direct jump from
-      // one view to another silently keeps showing the old one.
-      const isProcess = (u) => /process\?start=/.test(u);
-      // A full page load of a deep link fails on the local dev server ("onverwachte server fout"),
-      // so route through the app's own router whenever it is already running.
-      let arrived = false;
-      if (await appIsRunning(page)) {
-        const prefix = `/${config.target.environment}`;
-        for (let attempt = 0; attempt < 3 && !arrived; attempt += 1) {
-          if (isProcess(url) && isProcess(page.url())) {
-            // Starting the next process before the previous session has torn down trips the app's
-            // "Previous notification handler was not properly removed", so let home settle first.
-            await inAppNavigate(page, config.target.startUrl, prefix);
-            await navigatedTo(page, config.target.startUrl);
-            await page.waitForLoadState("networkidle").catch(() => {});
-            await sleep(3000);
-          }
-          if (!(await inAppNavigate(page, url, prefix))) break;
-          await page.waitForLoadState("networkidle").catch(() => {});
-          await dismissDevKeyDialog(page);
-          arrived = await navigatedTo(page, url);
-        }
-      }
-      if (arrived) break;
-      if (isProcess(url) && isProcess(page.url())) {
-        await page.goto(config.target.startUrl, {
-          waitUntil: "domcontentloaded",
-        });
-        await sleep(3500);
-      }
+        : new URL(fillVars(config, target), config.target.baseUrl).toString();
+      // Give the app a chance to route client-side: a full load of a deep link is slower, and some
+      // apps cannot serve one at all.
+      if (await adapter.navigate(page, config, url)) break;
       await page.goto(url, { waitUntil: "domcontentloaded" });
       await page.waitForLoadState("networkidle").catch(() => {});
-      await dismissDevKeyDialog(page);
+      await adapter.afterLoad(page, config);
       break;
     }
 
     case "reload":
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.waitForLoadState("networkidle").catch(() => {});
-      await dismissDevKeyDialog(page);
+      await adapter.afterLoad(page, config);
       break;
 
     case "click": {
@@ -392,32 +266,15 @@ export async function runAction(ctx, rawAction) {
       await page.evaluate(new Function(`return (async () => { ${value} })()`));
       break;
 
-    case "pvmInvoke":
-      await page.evaluate(
-        ([webId, target]) =>
-          window.afasApp?.dev?.inspect()?.sendInvokeCommandEvent(webId, target),
-        [action.webId ?? value?.webId, action.target ?? value?.target],
-      );
-      break;
-
-    case "pvmSet":
-      await page.evaluate(
-        ([webId, target, v]) =>
-          window.afasApp?.dev
-            ?.inspect()
-            ?.sendPropertyChangedEvent(webId, target, v),
-        [
-          action.webId ?? value?.webId,
-          action.target ?? value?.target,
-          action.newValue ?? value?.value,
-        ],
-      );
-      break;
-
-    default:
-      throw new Error(
-        `Unknown action '${action.type}'. See README for the supported list.`,
-      );
+    default: {
+      const extra = adapter.actions?.[action.type];
+      if (!extra)
+        throw new Error(
+          `Unknown action '${action.type}'. See docs/actions.md for the supported list` +
+            `${adapter.name === "generic" ? "" : `, plus the ${adapter.name} adapter's own verbs`}.`,
+        );
+      await extra(ctx, action, value);
+    }
   }
 }
 

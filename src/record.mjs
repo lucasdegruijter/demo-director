@@ -4,7 +4,7 @@ import {
   launchBrowser,
   saveStorageState,
   waitForApp,
-  startPvmRecording,
+  startAppDiagnostics,
 } from "./browser.mjs";
 import { runActions } from "./actions.mjs";
 import {
@@ -16,6 +16,7 @@ import {
 } from "./capture.mjs";
 import { buildVoiceTrack } from "./tts.mjs";
 import { collectNarration, selectScenes } from "./scenes.mjs";
+import { getAdapter } from "./adapters/index.mjs";
 import { sleep } from "./shell.mjs";
 
 const timelineFile = (config) => join(config.paths.out, "timeline.json");
@@ -56,7 +57,8 @@ export async function record(
   const { browser, context, page, statePath } = await launchBrowser(config, {
     capture: config.capture.mode,
   });
-  const ctx = { page, context, config, strict };
+  const adapter = getAdapter(config);
+  const ctx = { page, context, config, strict, adapter };
   const awake = dryRun ? { release() {} } : keepDisplayAwake();
   const timeline = readTimeline(config);
   timeline.viewport = config.browser.viewport;
@@ -66,12 +68,12 @@ export async function record(
   try {
     await page.goto(config.target.startUrl, { waitUntil: "domcontentloaded" });
     await waitForApp(page);
-    if (await needsLogin(page)) {
+    if (await adapter.needsLogin(page, config)) {
       throw new Error(
-        "Not logged in. Run `pnpm run auth` once to capture the AOL session, then record again.",
+        "Not logged in. Run `pnpm run auth` once to capture the session, then record again.",
       );
     }
-    await startPvmRecording(page);
+    await startAppDiagnostics(page);
 
     for (const scene of scenes) {
       console.log(`\n🎬 ${scene.id} — ${scene.title}`);
@@ -185,28 +187,6 @@ export async function record(
   return timeline;
 }
 
-/** True when any open tab has a booted Profit Web app, i.e. we are past the AOL login. */
-async function appIsLoaded(context) {
-  for (const page of context.pages()) {
-    if (page.isClosed()) continue;
-    const loaded = await page
-      .evaluate(() => !!window.afasApp)
-      .catch(() => false);
-    if (loaded) return true;
-  }
-  return false;
-}
-
-async function needsLogin(page) {
-  if (await appIsLoaded(page.context())) return false;
-  if (/login|sts|oauth2|identity/i.test(page.url())) return true;
-  return page
-    .locator("input[type=password], .aol-login, [data-testid=login-tile]")
-    .first()
-    .isVisible({ timeout: 1500 })
-    .catch(() => false);
-}
-
 /**
  * Interactive one-off: opens the app so a human can log in, then stores the session.
  * Polls from Node instead of using waitForFunction, because the AOL login redirects cross-origin
@@ -252,7 +232,7 @@ export async function auth(config, { timeoutMinutes = 10 } = {}) {
       await browser.close().catch(() => {});
       return;
     }
-    if (await appIsLoaded(context)) {
+    if (await getAdapter(config).isSignedIn(context, config)) {
       await sleep(1500); // let the app finish writing its session storage
       await finish("app booted");
       return;

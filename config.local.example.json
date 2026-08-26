@@ -1,15 +1,28 @@
 {
-  "target": {
-    "baseUrl": "http://localhost:7170",
-    "environment": "erp1"
+  "$comment": "Copy to config.local.json. Never committed: this is your machine, not the demo. Top-level keys apply to every demo, keys under `demos.<id>` apply to that demo alone. Put a server here, not in demo.yaml, so a colleague can run the same demo against their own environment.",
+
+  "demo": "weergave",
+
+  "browser": {
+    "maximize": true
   },
-  "futurize": {
-    "enabled": false
-  },
+
   "voice": {
     "provider": "manual",
     "manual": {
       "inputDevice": null
+    }
+  },
+
+  "demos": {
+    "weergave": {
+      "target": {
+        "baseUrl": "http://localhost:7170",
+        "environment": "erp1"
+      },
+      "futurize": {
+        "enabled": false
+      }
     }
   }
 }

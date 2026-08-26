@@ -168,7 +168,7 @@ export function overlaySource(theme, origins = []) {
     },
 
     /**
-     * Deep query that also walks shadow roots, because Podium renders web components.
+     * Deep query that also walks shadow roots, because most component frameworks render into them.
      * Supports Playwright's text= syntax and descendant selectors that cross a shadow
      * boundary (e.g. "afas-table thead"), which a plain querySelector can never match.
      */

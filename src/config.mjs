@@ -94,26 +94,47 @@ const readYaml = (file) => YAML.parse(readFileSync(file, "utf8")) ?? {};
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 
 /**
+ * Tokens a demo may use in target paths and goto actions, as in `/{environment}/home`. Adapters
+ * define what is worth parameterising; `environment` is here because the AFAS adapter needs it.
+ */
+export function fillVars(config, path) {
+  const vars = {
+    environment: config.target.environment ?? "",
+    ...(config.target.vars ?? {}),
+  };
+  return Object.entries(vars).reduce(
+    (out, [key, value]) => out.replaceAll(`{${key}}`, value),
+    path ?? "",
+  );
+}
+
+/**
  * Config is layered, later wins: tool defaults, then what the demo needs, then what this machine
  * needs, then what the command line asked for. Machine beats demo so a local server or microphone
  * always applies; the command line beats everything so a flag is never silently ignored.
+ *
+ * Machine settings come in two flavours. Whatever sits at the top level of config.local.json
+ * applies to every demo — your microphone, say. Whatever sits under `demos.<id>` applies to that
+ * demo alone, which is what you want for a host, because two demos rarely share a server.
  */
 export function loadConfig({ demo, overrides = {} } = {}) {
   loadEnv();
   const localFile = rootPath("config.local.json");
-  const local = existsSync(localFile) ? readJson(localFile) : {};
+  const { demos: localPerDemo = {}, ...local } = existsSync(localFile)
+    ? readJson(localFile)
+    : {};
   const id = resolveDemo(demo, local);
   const demoDir = rootPath("demos", id);
 
   let merged = readJson(rootPath("config.json"));
   merged = deepMerge(merged, readYaml(join(demoDir, "demo.yaml")));
   merged = deepMerge(merged, local);
+  merged = deepMerge(merged, localPerDemo[id] ?? {});
   merged = deepMerge(merged, overrides);
 
   merged.demo = { id, dir: demoDir };
 
-  const environment = merged.target.environment ?? "";
-  const fill = (path) => (path ?? "").replace("{environment}", environment);
+  const fill = (path) => fillVars(merged, path);
   merged.target.startPath = fill(merged.target.startPath);
   merged.target.startUrl = new URL(
     merged.target.startPath,

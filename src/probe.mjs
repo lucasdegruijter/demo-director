@@ -1,4 +1,8 @@
-import { launchBrowser, waitForApp, startPvmRecording } from "./browser.mjs";
+import {
+  launchBrowser,
+  waitForApp,
+  startAppDiagnostics,
+} from "./browser.mjs";
 
 /**
  * Opens the app with a click-to-inspect layer so scene selectors can be filled in quickly.
@@ -60,7 +64,7 @@ export async function probe(config) {
 
   await page.goto(config.target.startUrl, { waitUntil: "domcontentloaded" });
   await waitForApp(page);
-  await startPvmRecording(page);
+  await startAppDiagnostics(page);
   console.log(
     "\n🔍 Probe mode. Navigate to the screen you want to script and ALT-CLICK elements.\n" +
       "   Suggested selectors appear here. Press Ctrl+C when done.\n",
