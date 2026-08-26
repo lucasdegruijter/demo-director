@@ -1,26 +1,57 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import generic from "./generic.mjs";
 import afas from "./afas.mjs";
 
-const ADAPTERS = { generic, afas };
+const BUILT_IN = { generic, afas };
 
 /**
  * An adapter is everything the director cannot know about a particular app: how to tell it has
  * finished booting, how to move between screens without a full page load, and which escape hatches
  * a scene may reach for. Demos that drive a plain website need none of it, hence the default.
+ *
+ * `app.adapter` names a built-in one, or points at a file inside the demo folder. A demo that needs
+ * app knowledge nobody else does should not have to join this registry to get it.
  */
-export function getAdapter(config) {
+async function baseAdapter(config) {
   const name = config?.app?.adapter ?? "generic";
-  const adapter = ADAPTERS[name];
-  if (!adapter)
-    throw new Error(
-      `Unknown app adapter "${name}". Available: ${Object.keys(ADAPTERS).join(", ")}.`,
-    );
-  return adapter;
+  if (BUILT_IN[name]) return BUILT_IN[name];
+
+  if (name.startsWith(".") || name.endsWith(".mjs")) {
+    const file = join(config.demo.dir, name);
+    if (!existsSync(file))
+      throw new Error(`Adapter "${name}" not found at ${file}.`);
+    const module = await import(pathToFileURL(file).href);
+    // Spread over `generic`, so a demo's adapter only has to say what differs.
+    return { ...generic, ...(module.default ?? module) };
+  }
+
+  throw new Error(
+    `Unknown app adapter "${name}". Built in: ${Object.keys(BUILT_IN).join(", ")}. ` +
+      `Or point at a file in the demo folder, as in "./adapter.mjs".`,
+  );
+}
+
+/** Actions belonging to one demo, in demos/<id>/actions.mjs. No registration, no ceremony. */
+async function demoActions(config) {
+  const dir = config.demo?.dir;
+  const file = dir && join(dir, "actions.mjs");
+  if (!file || !existsSync(file)) return {};
+  const module = await import(pathToFileURL(file).href);
+  return module.default ?? module;
+}
+
+export async function resolveAdapter(config) {
+  const base = await baseAdapter(config);
+  const extra = await demoActions(config);
+  if (!Object.keys(extra).length) return base;
+  return { ...base, actions: { ...base.actions, ...extra } };
 }
 
 /** The adapter a page was launched with, so helpers keep working without threading config through. */
-export function adapterFor(page, config) {
-  return page?.__director?.adapter ?? getAdapter(config);
+export function adapterFor(page) {
+  return page?.__director?.adapter ?? generic;
 }
 
 export function configFor(page, config) {

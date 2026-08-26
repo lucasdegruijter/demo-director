@@ -6,8 +6,9 @@ Everything before that is yours.
 
 Read [docs/actions.md](docs/actions.md), [docs/scene-schema.md](docs/scene-schema.md) and
 [docs/commands.md](docs/commands.md) before writing any script. Do not guess the schema from an
-existing demo. When something behaves oddly, [docs/troubleshooting.md](docs/troubleshooting.md)
-probably already knows why.
+existing demo. When the built-in actions cannot express what a demo needs, extend them —
+[docs/extending.md](docs/extending.md). When something behaves oddly,
+[docs/troubleshooting.md](docs/troubleshooting.md) probably already knows why.
 
 ## The contract
 
@@ -112,6 +113,23 @@ language of the app and of their brief, not this document's.
 Then produce the read-aloud sheet:
 
     pnpm run vo:sheet --demo <id>
+
+### When the tool cannot do it
+
+The built-in verbs are what previous demos happened to need. They are not a fixed
+vocabulary, and you are not stuck with them. If this demo needs something they cannot
+express, add it — do not contort the script around the gap, and do not reach for `eval`,
+which reports `ok` whatever it did.
+
+Smallest thing that fits, in order:
+
+1. a verb in `demos/<id>/actions.mjs`, loaded automatically, no registration
+2. an adapter at `demos/<id>/adapter.mjs`, referenced as `adapter: ./adapter.mjs`
+3. a change to `src/`, but only when it would make sense to somebody demoing a different
+   app, and only with the docs updated to match
+
+[docs/extending.md](docs/extending.md) has the contract. Mention anything you added at
+the hand-back, so the developer knows the demo carries code as well as a script.
 
 ## 4. Hand back
 

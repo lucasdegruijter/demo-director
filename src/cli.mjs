@@ -13,7 +13,7 @@ import {
 } from "./voiceover.mjs";
 import { syncBoard, coverage } from "./board.mjs";
 import { probe } from "./probe.mjs";
-import { getAdapter } from "./adapters/index.mjs";
+import { resolveAdapter } from "./adapters/index.mjs";
 import { summarise, problems } from "./report.mjs";
 import { newDemo, printDemos } from "./demos.mjs";
 import { captureBackend } from "./capture.mjs";
@@ -336,7 +336,9 @@ async function doctor() {
   checks.push(["session stored", existsSync(config.paths.stateFile)]);
 
   const hints = [];
-  for (const [label, ok, hint] of await getAdapter(config).doctorChecks(
+  for (const [label, ok, hint] of await (
+    await resolveAdapter(config)
+  ).doctorChecks(
     config,
   )) {
     checks.push([label, ok]);

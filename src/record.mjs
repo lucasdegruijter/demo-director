@@ -16,7 +16,7 @@ import {
 } from "./capture.mjs";
 import { buildVoiceTrack } from "./tts.mjs";
 import { collectNarration, selectScenes } from "./scenes.mjs";
-import { getAdapter } from "./adapters/index.mjs";
+import { resolveAdapter, adapterFor } from "./adapters/index.mjs";
 import { createReport } from "./report.mjs";
 import { sleep } from "./shell.mjs";
 
@@ -58,7 +58,7 @@ export async function record(
   const { browser, context, page, statePath } = await launchBrowser(config, {
     capture: config.capture.mode,
   });
-  const adapter = getAdapter(config);
+  const adapter = adapterFor(page);
   // Only a dry run keeps a report: a real recording is judged by watching the video.
   const report = dryRun ? createReport(config, script) : null;
   // A script with no narration anywhere is somebody's deliberate choice; one silent beat in a
@@ -253,7 +253,7 @@ export async function auth(config, { timeoutMinutes = 10 } = {}) {
       await browser.close().catch(() => {});
       return;
     }
-    if (await getAdapter(config).isSignedIn(context, config)) {
+    if (await (await resolveAdapter(config)).isSignedIn(context, config)) {
       await sleep(1500); // let the app finish writing its session storage
       await finish("app booted");
       return;

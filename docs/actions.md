@@ -131,11 +131,17 @@ beat needs one mid-scene.
 - eval: "document.querySelector('.x').scrollIntoView()"
 ```
 
-Runs in the page. Reach for it last: it is invisible to the run report, which can only
-tell you that `eval` succeeded, never that it did the right thing.
+Runs in the page. Reach for it last, and preferably not at all: it is invisible to the run
+report, which can only tell you that `eval` succeeded, never that it did the right thing.
+If you need it more than once, it wants to be a named verb instead — see
+[extending.md](extending.md).
 
-## Adapter verbs
+## Adapter and demo verbs
 
-An adapter may add its own actions. The `afas` adapter adds `pvmInvoke` and `pvmSet`.
-See [adapters.md](adapters.md). An unknown action names the adapter in its error, so a
-typo tells you where to look.
+This list is not a fixed vocabulary. A demo can add verbs of its own in
+`demos/<id>/actions.mjs`, and an adapter can add verbs for its app — the `afas` adapter
+adds `pvmInvoke` and `pvmSet`. Both behave like built-ins, report like built-ins, and win
+over a built-in of the same name.
+
+An unknown action names what is actually available and where to add more, so a typo tells
+you where to look. See [extending.md](extending.md) and [adapters.md](adapters.md).

@@ -326,12 +326,26 @@ export async function runAction(ctx, rawAction) {
 
     default: {
       const extra = adapter.actions?.[action.type];
-      if (!extra)
+      if (!extra) {
+        const own = Object.keys(adapter.actions ?? {});
         throw new Error(
-          `Unknown action '${action.type}'. See docs/actions.md for the supported list` +
-            `${adapter.name === "generic" ? "" : `, plus the ${adapter.name} adapter's own verbs`}.`,
+          `Unknown action '${action.type}'. See docs/actions.md for the built-in verbs` +
+            `${own.length ? `, plus this demo's own: ${own.join(", ")}` : ""}. ` +
+            `If the tool is missing something this demo needs, add it in ` +
+            `demos/${config.demo?.id ?? "<id>"}/actions.mjs — see docs/extending.md.`,
         );
-      await extra(ctx, action, value);
+      }
+      // Custom verbs get the same tools the built-ins use, so they need import nothing.
+      await extra(
+        {
+          ...ctx,
+          locate: (spec) => locate(page, spec),
+          point: (spec, options) => pointAt(page, spec, options),
+          run: (a) => runAction(ctx, a),
+        },
+        action,
+        value,
+      );
     }
   }
 }

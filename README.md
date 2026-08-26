@@ -195,6 +195,7 @@ while it is spoken. The beat ends when both the line and the actions are done.
 - [docs/scene-schema.md](docs/scene-schema.md) — every field of a scene and a beat
 - [docs/actions.md](docs/actions.md) — every action, every option
 - [docs/commands.md](docs/commands.md) — every command and flag
+- [docs/extending.md](docs/extending.md) — adding verbs the tool does not have
 - [docs/adapters.md](docs/adapters.md) — driving an app that needs more than plain navigation
 - [docs/troubleshooting.md](docs/troubleshooting.md) — the failures that have already cost time
 

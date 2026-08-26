@@ -68,6 +68,7 @@ scenes:
     setup:
       - goto: view
       - waitFor: { css: "#firstHeading" }
+      - waitForArticle:
     beats:
       - say: Every article opens the same way, so you always know where to look.
         do:

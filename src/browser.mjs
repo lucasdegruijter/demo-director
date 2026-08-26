@@ -2,13 +2,13 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { chromium } from "playwright";
 import { overlaySource } from "./overlay.mjs";
-import { adapterFor, configFor, getAdapter } from "./adapters/index.mjs";
+import { adapterFor, configFor, resolveAdapter } from "./adapters/index.mjs";
 
 export async function launchBrowser(
   config,
   { headless = false, capture = "none", useStorageState = true } = {},
 ) {
-  const adapter = getAdapter(config);
+  const adapter = await resolveAdapter(config);
   const {
     viewport,
     windowPosition,

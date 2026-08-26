@@ -37,11 +37,19 @@ reaching into the view model where no selector will do.
 ## Writing one
 
 Only worth it when a demo will not run without it. A single awkward step is better
-handled with `optional`, a longer `waitFor`, or `eval`.
+handled with `optional`, a longer `waitFor`, or a verb of its own in
+`demos/<id>/actions.mjs` — see [extending.md](extending.md).
 
-Copy `src/adapters/generic.mjs`, implement what differs, and register it in
-`src/adapters/index.mjs`. Every method is optional in the sense that the generic version
-is a reasonable answer.
+A demo can keep an adapter to itself, which is the right place to start:
+
+```yaml
+app:
+  adapter: ./adapter.mjs      # relative to the demo folder
+```
+
+It is spread over `generic`, so implement only what differs. Move it into
+`src/adapters/` and register it in `src/adapters/index.mjs` when a second demo needs it.
+Every method is optional in the sense that the generic version is a reasonable answer.
 
 | Method | Contract |
 | --- | --- |
