@@ -8,6 +8,12 @@ and subtitles already burned in — no editing, no compositing.
 
 When the UI changes you fix a selector and re-run one scene, instead of re-recording an afternoon.
 
+![A scene title card, then the browser being driven: a highlight ring on the search box, text typed in, and a labelled card pointing at the suggestions](docs/media/demo.gif)
+
+*Fourteen seconds of the `wikipedia` demo in this repo. Nothing here was edited by hand — the title
+card, the ring, the callout and the subtitles are all produced from the script. You can
+[run it yourself](#a-complete-demo-to-copy-from) in about three minutes.*
+
 ---
 
 ## The idea
@@ -69,6 +75,34 @@ scenes:
 A beat lasts as long as the **longer** of its narration and its actions, so picture and voice stay
 in sync by construction. There are no hand-tuned waits, and swapping a synthetic voice for a human
 one changes nothing about the timing.
+
+## A complete demo to copy from
+
+The clip above is not a mock-up. [`demos/wikipedia`](demos/wikipedia) is a finished demo against
+the live site — four scenes, eighteen beats, real selectors — and it is the fastest way to see how
+the pieces fit together:
+
+| | |
+| --- | --- |
+| [scenes.yaml](demos/wikipedia/scenes.yaml) | the whole script: scenes, beats, setup, teardown |
+| [demo.yaml](demos/wikipedia/demo.yaml) | what app, what URL, which adapter |
+| [actions.mjs](demos/wikipedia/actions.mjs) | a custom verb, for something the tool couldn't express |
+| [NOTES.md](demos/wikipedia/NOTES.md) | what the next person needs to know |
+
+Because it runs against a public site, you can produce the video yourself on a fresh clone with no
+credentials and no microphone:
+
+```sh
+pnpm run record --demo wikipedia --dry-run --headed   # watch it drive the browser, capture nothing
+pnpm run demo --demo wikipedia --voice openai         # or record and cut the real thing
+```
+
+The second one needs an `OPENAI_API_KEY` in `.env` for a synthetic voice, and writes a 1080p MP4
+with chapters and subtitles to `demos/wikipedia/out/`. That is exactly how the clip above was made.
+
+`demos/wikipedia/actions.mjs` is worth a look even if you never run the demo: it is a handful of
+lines that add a `waitForArticle` verb the tool doesn't ship, which is the intended answer to
+"[the tool is missing something](#when-the-tool-is-missing-something)".
 
 ## Requirements
 
