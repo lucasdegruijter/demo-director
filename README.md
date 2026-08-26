@@ -1,51 +1,88 @@
 # demo-director
 
-Turn a product demo into a script, and let the machine shoot it.
+**Write a demo as a script. Let a coding agent shoot it. Read the narration yourself.**
 
-Playwright drives the real application, ffmpeg records the browser viewport, and one audio clip per
-spoken line is laid underneath. The result is a single 1080p MP4 with chapter markers and subtitles.
-Re-shooting after a UI change is one command, and a single scene can be redone without touching the
-rest of the video.
+Playwright drives your real application, ffmpeg records the browser, and one audio clip per spoken
+line is laid underneath. Out comes a 1080p MP4 with title cards, chapter markers, highlight rings
+and subtitles already burned in — no editing, no compositing.
 
-The intended way to use it is to hand [AGENTS.md](AGENTS.md) to a coding agent along with a list of
-features. It interviews you, agrees the scope, drives your app to verify every selector, writes the
-script, and proves it runs. You record the narration in your own voice and press go.
+When the UI changes you fix a selector and re-run one scene, instead of re-recording an afternoon.
 
-## Why not just screen-record it
+---
 
-Hand-recorded demos rot. A button moves, a label changes, the take is three months old, and
-re-recording means another afternoon of clicking, missing a word, and starting over. Here the demo
-is source code: fix the selector, run `pnpm run record --scenes acties`, render, done.
+## The idea
 
-The recorder also draws its own title cards, chapter markers, highlight rings and subtitles into
-the page before capturing, so there is no compositing step afterwards.
-
-## How it works
+A demo is three things: what to show, what to say, and who says it. This tool takes the first two
+off your plate.
 
 ```
-demos/<id>/scenes.yaml   what to show + what to say   (normally the only file you edit)
-        │
-        ├── voice   → one audio clip per spoken line
-        │             synthesized (ElevenLabs/OpenAI/Azure) or recorded by hand
-        ├── record  → Playwright drives the app, ffmpeg captures one mp4 per scene;
-        │             each beat waits for the real length of its narration clip
-        └── render  → narration placed at each beat's recorded offset, scenes stitched
-                      into one mp4 + chapters + captions.srt
+1. You tell an agent what shipped        "the new checkout flow, for the sales team"
+2. It agrees the scope with you          six scenes, ~6 minutes, refunds left out
+3. It builds the whole thing             drives your app, verifies every selector,
+                                         writes the script, proves it runs clean
+4. You read the narration aloud          one sentence at a time, ~15 minutes
+5. It records and cuts the video         one command
 ```
 
-Because a beat waits for the **actual duration** of its audio, picture and voice stay in sync by
-construction. There are no hand-tuned `sleep`s to maintain, and swapping a synthetic voice for a
-human one changes nothing about the timing model.
+Step 4 is the only part that needs you, because a human voice is the one thing worth not
+automating.
+
+## Start here
+
+Hand your coding agent [**AGENTS.md**](AGENTS.md) and a list of features. That file is the whole
+workflow contract: interview, confirm scope in writing, then build autonomously and hand back a
+script whose only missing piece is your voice.
+
+```
+Read AGENTS.md and build me a demo of <features>.
+```
+
+It will come back with a scene breakdown and wait for you to say yes before writing anything.
+
+Prefer to drive it yourself? Skip to [Doing it by hand](#doing-it-by-hand).
+
+## What a demo looks like
+
+One file. A **scene** is a chapter; a **beat** is one spoken sentence and what happens while it is
+spoken.
+
+```yaml
+scenes:
+  - id: cart
+    title: The cart
+    setup: # off camera, before the take starts
+      - goto: /shop
+      - waitFor: { role: heading, name: Products }
+    beats:
+      - say: Adding something to the cart no longer reloads the page.
+        do:
+          - click: { role: button, name: Add to cart }
+          - highlight: { target: ".cart-count", label: "Now 1 item" }
+
+      - say: And you can change the quantity without leaving the page.
+        do:
+          - click: { label: Quantity }
+          - type: { text: "3" }
+          - press: Enter
+```
+
+A beat lasts as long as the **longer** of its narration and its actions, so picture and voice stay
+in sync by construction. There are no hand-tuned waits, and swapping a synthetic voice for a human
+one changes nothing about the timing.
 
 ## Requirements
 
-- Node 20+ and pnpm
-- `ffmpeg` and `ffprobe` on the `PATH`
-- Chromium via `npx playwright install chromium`
+| | |
+| --- | --- |
+| Node 20+ and pnpm | |
+| `ffmpeg` and `ffprobe` | on the `PATH` |
+| Chromium | `npx playwright install chromium` |
+| A microphone | only if you want a human voice-over |
 
-Screen capture works on **macOS** (avfoundation) and **Windows** (gdigrab). On macOS you must grant
-Screen Recording permission to the application that hosts your shell — VS Code, Terminal or iTerm,
-not ffmpeg itself — and relaunch it. Without it ffmpeg silently records a black frame. Check which
+Screen capture works on **Windows** (gdigrab) and **macOS** (avfoundation).
+
+On macOS, grant Screen Recording permission to the app hosting your shell — VS Code, Terminal or
+iTerm, *not* ffmpeg — and relaunch it. Without it ffmpeg silently records a black frame. Find the
 app to allow with `ps -o comm= -p $(ps -o ppid= -p $PPID)`.
 
 ## Setup
@@ -53,32 +90,47 @@ app to allow with `ps -o comm= -p $(ps -o ppid= -p $PPID)`.
 ```sh
 pnpm install
 npx playwright install chromium
-cp .env.example .env                        # only needed for a synthetic voice
-cp config.local.example.json config.local.json
+cp config.local.example.json config.local.json   # Windows: copy config.local.example.json config.local.json
 pnpm run doctor
 ```
 
-## Demos
+`doctor` tells you what is missing. `.env` is only needed for a synthetic voice; a hand-recorded
+one needs no API key at all.
 
-Every demo is a folder. It holds its own script, its own configuration, its own narration and its
-own output, so two demos never collide and a demo is worth sharing on its own.
+To check the whole thing works before pointing it at your own app, the example config is set up to
+run the `wikipedia` demo against the live site:
+
+```sh
+pnpm run record --dry-run --headed
+```
+
+A browser opens and walks a four-scene script at real speed without capturing anything. That is
+also the loop you'll live in while writing a demo of your own.
+
+## Demos live in folders
+
+Each one owns its script, its config, its narration and its output, so two demos never collide and
+a demo is worth handing to somebody else on its own.
 
 ```
 demos/<id>/
   demo.yaml      what app, what URL, what it is called
   scenes.yaml    the script
-  voice/         narration, one clip per beat (not tracked; the manifest is)
+  actions.mjs    optional: verbs this demo needs and the tool doesn't have
+  voice/         narration, one clip per beat        (not tracked; the manifest is)
   out/           segments, timeline, the final video (not tracked)
   NOTES.md       whatever the next person needs to know
 ```
 
 ```sh
-pnpm run demo:new checkout-flow     # scaffold one
-pnpm run demo:list                  # what this repo holds
+pnpm run demo:new checkout-flow
+pnpm run demo:list
 ```
 
 Every command works on one demo. With a single demo present it is picked automatically; otherwise
-pass `--demo <id>` or set `"demo"` in `config.local.json`.
+pass `--demo <id>` or set `"demo"` in `config.local.json`. This repo ships three:
+`wikipedia` (a small worked example against a public site), `weergave` (a real ten-minute delivery
+demo) and `smoke` (a two-beat sanity check).
 
 ## Configuration
 
@@ -92,12 +144,12 @@ Four layers, later wins:
 | command-line flags | this run only | — |
 
 In `config.local.json`, top-level keys apply to every demo and keys under `demos.<id>` apply to
-that one. A host belongs under `demos.<id>`; a microphone belongs at the top. Keeping hosts out of
-`demo.yaml` is what lets a colleague run your demo against their own environment.
+that one. Your microphone belongs at the top; a host belongs under `demos.<id>`. Keeping hosts out
+of `demo.yaml` is what lets a colleague run your demo against their own environment.
 
 Secrets go in `.env`, never in any of the above.
 
-## Recording
+## Doing it by hand
 
 ```sh
 pnpm run auth                      # log in once; the session is stored in state/
@@ -106,34 +158,38 @@ pnpm run render                    # stitch the final cut
 pnpm run demo                      # record + render in one go
 ```
 
-Re-shoot a single scene; everything else is reused from the previous take, because
-`out/timeline.json` remembers what was recorded when:
+### The fast loop
+
+Getting the selectors right is the slow part, so do it without recording anything:
 
 ```sh
-pnpm run record --scenes selectie,acties
+pnpm run record --dry-run --headed --fail-on-warn
+pnpm run probe                     # alt-click any element for a copy-pasteable selector
+```
+
+A dry run walks the script at real speed, captures nothing, and writes
+`demos/<id>/out/dryrun.json` — every action it attempted, in order, with its status and why it
+failed. `--fail-on-warn` turns that into an exit code, which is what makes the loop something an
+agent can run unattended until the script is clean.
+
+### Re-shooting
+
+`out/timeline.json` remembers what was recorded when, so one scene can be redone on its own:
+
+```sh
+pnpm run record --scenes cart,payment
 pnpm run render
 ```
 
-Calibrating a demo against a fresh environment is the slow part, so there is a fast loop for it:
-
-```sh
-pnpm run record --dry-run --headed --fail-on-warn   # real timing, real clicks, no ffmpeg
-pnpm run probe                                      # alt-click any element for a selector
-```
-
-A dry run writes `demos/<id>/out/dryrun.json`: every action it attempted, in order, with its status
-and, when something went wrong, why. `--fail-on-warn` turns that into an exit code, which is what
-makes the loop something an agent can run unattended.
-
 During a real take a selector that does not match is skipped with a warning and the camera holds,
-so a first take always completes. `--strict` turns that into a hard failure instead.
+so a first take always completes. `--strict` makes it a hard failure instead.
 
-Output lands in `demos/<id>/out/`:
+### What you get
 
-| File | What |
+| File in `demos/<id>/out/` | What |
 | --- | --- |
 | `<finalName>.mp4` | the final video, 1080p, with chapters |
-| `captions.srt` | subtitles, from the same narration script |
+| `captions.srt` | subtitles, from the same narration |
 | `chapters.md` | chapter list with the issue numbers covered |
 | `segments/<scene>.mp4` | per-scene raw takes |
 | `timeline.json` | what was recorded when |
@@ -141,67 +197,64 @@ Output lands in `demos/<id>/out/`:
 
 ## The voice-over
 
+### In your own voice
+
+A human voice carries a delivery demo better than any TTS. Set `voice.provider` to `manual`:
+
+```sh
+pnpm run vo:sheet                  # the read-aloud sheet
+pnpm run vo:record                 # record it line by line
+pnpm run vo:check                  # what is missing or out of date
+```
+
+`vo:record` shows one line at a time. `Enter` starts and stops the take, plays it back, and asks
+whether to keep it, redo it or skip it. Takes are trimmed, loudness-matched to −16 LUFS and
+downmixed to mono on the way in, so a session recorded over several sittings still sounds like one.
+
+Beat ids are positional, so inserting a beat mid-scene would silently re-point every later clip.
+`vo:check` reports that as drift and `record` refuses to start until it is resolved.
+
+Takes are not tracked in git; only `voice/manifest.json` is, so drift can be detected on a machine
+that does not have the clips.
+
 ### Synthetic
 
 ```sh
 pnpm run voice                     # cached by content hash; re-runs are free
 ```
 
-Set `voice.provider` to `elevenlabs`, `openai` or `azure` and put the key in `.env`. On macOS the
-built-in `say` voice is the fallback — fine for reviewing timing, not for delivery.
+Set `voice.provider` to `elevenlabs`, `openai` or `azure` and put the key in `.env`. Good enough
+for reviewing timing; use a real voice for anything you'll show a customer. `--allow-tts-gaps`
+fills only the lines you haven't recorded yet, which is handy for a draft.
 
-### Recorded by hand
+## When the tool is missing something
 
-A human voice carries a delivery demo better than any TTS. Set `voice.provider` to `manual` and:
+The built-in verbs are what earlier demos happened to need, not a fixed vocabulary. A demo that
+needs more should add it rather than work around it:
 
-```sh
-pnpm run vo:sheet                  # out/voiceover-script.md — the read-aloud sheet
-pnpm run vo:record                 # record it line by line
-pnpm run vo:check                  # what is missing or out of date
-```
+1. a verb in `demos/<id>/actions.mjs` — loaded automatically, no registration
+2. an adapter at `demos/<id>/adapter.mjs` — when the whole app behaves differently
+3. a change to `src/` — when another app would want it too
 
-`vo:record` shows one line at a time, `Enter` starts and stops the take, plays it back and asks
-whether to keep it, redo it or skip it. Each clip is written straight to `voice/<beat-id>.wav`, so
-nothing has to be renamed. Takes are trimmed, loudness-matched to −16 LUFS and downmixed to mono on
-the way in, which keeps a session recorded over several sittings sounding like one.
+Custom verbs behave exactly like built-ins: they appear in the run report, honour `optional`, and
+fail the run when they throw. See [docs/extending.md](docs/extending.md).
 
-Beat ids are positional, so inserting a beat mid-scene would silently re-point every later clip.
-`vo:check` reports that as drift and `record` refuses to start until it is resolved. Pass
-`--allow-tts-gaps` to fill missing lines with synthetic speech for a draft.
+## Documentation
 
-Audio takes are not tracked in git; only `voice/manifest.json` is, so drift can be detected on a
-machine that does not have the clips.
-
-## Writing a demo
-
-A **scene** is one screen or context. A **beat** is one spoken line plus the actions that happen
-while it is spoken. The beat ends when both the line and the actions are done.
-
-```yaml
-- id: selectie
-  title: Selecteren in de weergave
-  items: ["7183", "9200"] # issues this scene demonstrates
-  setup: # runs before the camera rolls
-    - goto: view
-    - waitFor: "afas-table"
-  beats:
-    - say: Selectie is volledig uitgewerkt.
-      do:
-        - click: "afas-table tbody tr"
-        - highlight: { target: "afas-toolbar", label: "Rij-acties" }
-        - wait: 900
-```
-
-- [docs/scene-schema.md](docs/scene-schema.md) — every field of a scene and a beat
-- [docs/actions.md](docs/actions.md) — every action, every option
-- [docs/commands.md](docs/commands.md) — every command and flag
-- [docs/extending.md](docs/extending.md) — adding verbs the tool does not have
-- [docs/adapters.md](docs/adapters.md) — driving an app that needs more than plain navigation
-- [docs/troubleshooting.md](docs/troubleshooting.md) — the failures that have already cost time
+| | |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | the workflow contract for a coding agent |
+| [docs/scene-schema.md](docs/scene-schema.md) | every field of a scene and a beat |
+| [docs/actions.md](docs/actions.md) | every action, every option |
+| [docs/commands.md](docs/commands.md) | every command and flag |
+| [docs/extending.md](docs/extending.md) | adding verbs the tool doesn't have |
+| [docs/adapters.md](docs/adapters.md) | driving an app that needs more than plain navigation |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | the failures that have already cost time |
+| [docs/conventions.md](docs/conventions.md) | house style |
 
 ## Keeping a demo honest
 
-If the demo is meant to cover a delivery, it can be checked against the board it delivers:
+If the demo covers a delivery, check it against the board it delivers:
 
 ```sh
 pnpm run board      # cache the Done column of the configured GitHub project

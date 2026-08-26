@@ -1,19 +1,18 @@
 {
   "$comment": "Copy to config.local.json. Never committed: this is your machine, not the demo. Top-level keys apply to every demo, keys under `demos.<id>` apply to that demo alone. Put a server here, not in demo.yaml, so a colleague can run the same demo against their own environment.",
 
-  "demo": "weergave",
-
-  "browser": {
-    "maximize": true
-  },
+  "$demo": "Which demo the commands act on when you don't pass --demo. 'wikipedia' runs against a public site, so it works on a fresh clone with nothing else set up.",
+  "demo": "wikipedia",
 
   "voice": {
     "provider": "manual",
+    "$inputDevice": "Run `pnpm run vo:record --device \"\"` to list the microphones on this machine, then paste one here.",
     "manual": {
       "inputDevice": null
     }
   },
 
+  "$demos": "Per-demo overrides. A host lives here rather than in demo.yaml, so the demo stays runnable by somebody else.",
   "demos": {
     "weergave": {
       "target": {
