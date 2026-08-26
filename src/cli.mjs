@@ -33,13 +33,26 @@ function parseArgs(argv) {
 
 const args = parseArgs(process.argv.slice(2));
 const command = args._[0] ?? "help";
-const config = loadConfig(
-  args.env ? { target: { environment: args.env } } : {},
-);
-if (args.host) config.target.baseUrl = args.host;
-if (args["no-futurize"]) config.futurize.enabled = false;
-if (args.voice) config.voice.provider = args.voice;
-if (args.capture) config.capture.mode = args.capture;
+
+let config;
+try {
+  config = loadConfig({
+    demo: typeof args.demo === "string" ? args.demo : undefined,
+    overrides: args.env ? { target: { environment: args.env } } : {},
+  });
+} catch (error) {
+  // help has to keep working before the first demo exists.
+  if (command !== "help") {
+    console.error(`\n❌ ${error.message}`);
+    process.exit(1);
+  }
+}
+if (config) {
+  if (args.host) config.target.baseUrl = args.host;
+  if (args["no-futurize"]) config.futurize.enabled = false;
+  if (args.voice) config.voice.provider = args.voice;
+  if (args.capture) config.capture.mode = args.capture;
+}
 
 const script = [
   "record",
@@ -218,14 +231,14 @@ try {
       break;
 
     default:
-      console.log(`demo-director — scripted screen demos for Profit Web
+      console.log(`demo-director — scripted, narrated screen demos
 
   pnpm run doctor                 check local prerequisites
   pnpm run auth                   log in once and store the session
   pnpm run probe                  alt-click elements to get scene selectors
-  pnpm run board                  cache the Done items of project ${config.board.number}
+  pnpm run board                  cache the Done items of the demo's GitHub project
   pnpm run coverage               which board items the script does/doesn't show
-  pnpm run voice [--force]        synthesize the Dutch voice-over
+  pnpm run voice [--force]        synthesize the voice-over
   pnpm run vo:sheet               write the read-aloud sheet for a human voice-over
   pnpm run vo:record              record the narration yourself, clip per beat
   pnpm run vo:check               which clips are missing or out of date
@@ -233,7 +246,10 @@ try {
   pnpm run render [--scenes a,b]  mux voice-over + stitch the final cut
   pnpm run demo                   record + render in one go
 
-  flags: --script <file> --env <code> --host <url> --voice <provider>
+  Every command works on one demo under demos/. Pick it with --demo <id>, or set
+  "demo" in config.local.json. With only one demo present it is used automatically.
+
+  flags: --demo <id> --script <file> --env <code> --host <url> --voice <provider>
          --capture screen|playwright --no-futurize --strict
          --dry-run          walk the script at real speed without capturing
          --allow-tts-gaps   fill missing hand-recorded clips with synthetic speech
@@ -270,10 +286,7 @@ async function doctor() {
   checks.push(["ffmpeg", await has("ffmpeg")]);
   checks.push(["ffprobe", await has("ffprobe", ["-version"])]);
   checks.push(["gh", await has("gh", ["--version"])]);
-  checks.push([
-    "session stored",
-    existsSync(config.paths.state + "/auth.json"),
-  ]);
+  checks.push(["session stored", existsSync(config.paths.stateFile)]);
 
   let bundle = false;
   if (config.futurize.enabled) {

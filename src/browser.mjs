@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { chromium } from "playwright";
 import { overlaySource } from "./overlay.mjs";
-import { rootPath } from "./config.mjs";
 
 /**
  * Redirects the hosted environment's podium-js bundle to the locally served build.
@@ -96,7 +96,6 @@ export async function launchBrowser(
     maximize,
     locale,
     timezone,
-    storageState,
     slowMoMs,
   } = config.browser;
 
@@ -127,7 +126,7 @@ export async function launchBrowser(
     ignoreDefaultArgs: ["--enable-automation"],
   });
 
-  const statePath = rootPath(storageState);
+  const statePath = config.paths.stateFile;
   const context = await browser.newContext({
     viewport: screenCapture ? null : viewport,
     locale,
@@ -194,7 +193,7 @@ async function maximizeWindow(context, page) {
 }
 
 export async function saveStorageState(context, statePath) {
-  mkdirSync(rootPath("state"), { recursive: true });
+  mkdirSync(dirname(statePath), { recursive: true });
   await context.storageState({ path: statePath });
 }
 

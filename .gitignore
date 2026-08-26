@@ -7,9 +7,9 @@ node_modules/
 config.local.json
 state/
 
-# Recorded and rendered artefacts
-out/
+# Recorded and rendered artefacts stay local; a demo is worth sharing as source, not as media.
+demos/*/out/
 
 # Voice-over takes are large binaries; only the drift manifest is worth tracking.
-voice/manual/*
-!voice/manual/manifest.json
+demos/*/voice/*
+!demos/*/voice/manifest.json

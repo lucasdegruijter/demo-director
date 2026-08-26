@@ -1,11 +1,11 @@
 {
-  "$comment": "Copy of the defaults. Secrets belong in .env, never here.",
+  "$comment": "Tool-wide defaults. Anything specific to one demo belongs in demos/<id>/demo.yaml, anything specific to this machine in config.local.json, and secrets in .env.",
 
   "target": {
-    "baseUrl": "https://app.example.com",
-    "environment": "demo",
-    "startPath": "/{environment}/home",
-    "viewPath": "/{environment}/process?start=App.EntityList&title=Medewerker"
+    "baseUrl": "http://localhost:3000",
+    "environment": "",
+    "startPath": "/",
+    "viewPath": ""
   },
 
   "futurize": {
@@ -20,7 +20,7 @@
     "maximize": false,
     "locale": "nl-NL",
     "timezone": "Europe/Amsterdam",
-    "storageState": "state/auth.json",
+    "storageState": null,
     "slowMoMs": 0,
     "loginTile": "agent"
   },
@@ -63,7 +63,6 @@
       "rate": 175
     },
     "manual": {
-      "dir": "voice/manual",
       "inputDevice": null,
       "trimTailMs": 350,
       "fallbackProvider": "openai"
@@ -87,12 +86,6 @@
   "output": {
     "dir": "out",
     "resolution": "1920x1080",
-    "finalName": "profitweb-weergaven-delivery-demo.mp4"
-  },
-
-  "board": {
-    "owner": "your-org",
-    "number": 152,
-    "doneStatus": "Done"
+    "finalName": null
   }
 }

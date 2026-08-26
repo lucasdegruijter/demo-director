@@ -1,6 +1,7 @@
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import YAML from "yaml";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -51,38 +52,94 @@ function deepMerge(base, override) {
   return out;
 }
 
-export function loadConfig(overrides = {}) {
-  loadEnv();
-  const config = deepMerge(
-    JSON.parse(readFileSync(rootPath("config.json"), "utf8")),
-    overrides,
-  );
-  const local = rootPath("config.local.json");
-  const merged = existsSync(local)
-    ? deepMerge(config, JSON.parse(readFileSync(local, "utf8")))
-    : config;
+/** Every folder under demos/ that carries a demo.yaml. */
+export function listDemos() {
+  const dir = rootPath("demos");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isDirectory() && existsSync(join(dir, entry.name, "demo.yaml")),
+    )
+    .map((entry) => entry.name)
+    .sort();
+}
 
-  merged.target.startPath = merged.target.startPath.replace(
-    "{environment}",
-    merged.target.environment,
+/**
+ * Which demo the command applies to: an explicit --demo wins, then a `demo` key in
+ * config.local.json, then the only demo there is. With several to choose from we refuse to guess,
+ * because picking the wrong one silently overwrites someone else's takes.
+ */
+function resolveDemo(explicit, local) {
+  const available = listDemos();
+  const wanted = explicit ?? local.demo;
+  if (wanted) {
+    if (!available.includes(wanted))
+      throw new Error(
+        `Unknown demo "${wanted}". Available: ${available.join(", ") || "none yet"}.`,
+      );
+    return wanted;
+  }
+  if (available.length === 1) return available[0];
+  if (!available.length)
+    throw new Error(
+      "No demos found under demos/. Create one with `pnpm run demo:new <id>`.",
+    );
+  throw new Error(
+    `Several demos exist (${available.join(", ")}). Pick one with --demo <id>.`,
   );
+}
+
+const readYaml = (file) => YAML.parse(readFileSync(file, "utf8")) ?? {};
+const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
+
+/**
+ * Config is layered, later wins: tool defaults, then what the demo needs, then what this machine
+ * needs, then what the command line asked for. Machine beats demo so a local server or microphone
+ * always applies; the command line beats everything so a flag is never silently ignored.
+ */
+export function loadConfig({ demo, overrides = {} } = {}) {
+  loadEnv();
+  const localFile = rootPath("config.local.json");
+  const local = existsSync(localFile) ? readJson(localFile) : {};
+  const id = resolveDemo(demo, local);
+  const demoDir = rootPath("demos", id);
+
+  let merged = readJson(rootPath("config.json"));
+  merged = deepMerge(merged, readYaml(join(demoDir, "demo.yaml")));
+  merged = deepMerge(merged, local);
+  merged = deepMerge(merged, overrides);
+
+  merged.demo = { id, dir: demoDir };
+
+  const environment = merged.target.environment ?? "";
+  const fill = (path) => (path ?? "").replace("{environment}", environment);
+  merged.target.startPath = fill(merged.target.startPath);
   merged.target.startUrl = new URL(
     merged.target.startPath,
     merged.target.baseUrl,
   ).toString();
-  merged.target.viewPath = (merged.target.viewPath ?? "").replace(
-    "{environment}",
-    merged.target.environment,
-  );
+  merged.target.viewPath = fill(merged.target.viewPath);
   merged.target.viewUrl = merged.target.viewPath
     ? new URL(merged.target.viewPath, merged.target.baseUrl).toString()
     : merged.target.startUrl;
+
+  // Sessions are per demo because two demos may sign in to different apps, or as different users.
+  const stateFile = merged.browser.storageState
+    ? rootPath(merged.browser.storageState)
+    : rootPath("state", `${id}.json`);
+  const outDir = join(demoDir, merged.output.dir);
+  merged.output.finalName = merged.output.finalName ?? `${id}.mp4`;
   merged.paths = {
-    out: rootPath(merged.output.dir),
-    audio: rootPath(merged.output.dir, "audio"),
-    segments: rootPath(merged.output.dir, "segments"),
-    state: rootPath("state"),
-    scenes: rootPath("scenes"),
+    root: ROOT,
+    demo: demoDir,
+    out: outDir,
+    audio: join(outDir, "audio"),
+    segments: join(outDir, "segments"),
+    scenes: demoDir,
+    voice: join(demoDir, "voice"),
+    state: dirname(stateFile),
+    stateFile,
   };
   return merged;
 }

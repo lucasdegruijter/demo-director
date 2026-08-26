@@ -36,7 +36,7 @@ export function loadScript(config, file) {
     ? existsSync(file)
       ? file
       : join(dir, file)
-    : join(dir, "weergave.yaml");
+    : join(dir, "scenes.yaml");
   const doc = YAML.parse(readFileSync(path, "utf8"));
   doc.scenes = (doc.scenes ?? []).map(normaliseScene);
   doc.path = path;

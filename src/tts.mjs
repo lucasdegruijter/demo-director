@@ -9,14 +9,12 @@ import {
   statSync,
 } from "node:fs";
 import { join } from "node:path";
-import { rootPath } from "./config.mjs";
 import { ffmpeg, probeDuration, run } from "./shell.mjs";
 
 /** Hand-recorded lines are read from disk instead of synthesized; any of these will do. */
 export const MANUAL_EXTENSIONS = [".wav", ".flac", ".aiff", ".m4a", ".mp3"];
 
-export const manualDir = (config) =>
-  rootPath(config.voice.manual?.dir ?? "voice/manual");
+export const manualDir = (config) => config.paths.voice;
 
 /** Source clip a beat should be read from, or null when it has not been recorded yet. */
 export function manualClipFor(config, beatId) {
