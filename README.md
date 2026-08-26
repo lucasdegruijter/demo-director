@@ -7,8 +7,9 @@ spoken line is laid underneath. The result is a single 1080p MP4 with chapter ma
 Re-shooting after a UI change is one command, and a single scene can be redone without touching the
 rest of the video.
 
-Built for the AFAS Profit Web _weergaven_ delivery demo, but nothing in `src/` knows about that —
-the whole demo lives in one YAML file.
+The intended way to use it is to hand [AGENTS.md](AGENTS.md) to a coding agent along with a list of
+features. It interviews you, agrees the scope, drives your app to verify every selector, writes the
+script, and proves it runs. You record the narration in your own voice and press go.
 
 ## Why not just screen-record it
 
@@ -22,7 +23,7 @@ the page before capturing, so there is no compositing step afterwards.
 ## How it works
 
 ```
-scenes/<demo>.yaml     what to show + what to say   (normally the only file you edit)
+demos/<id>/scenes.yaml   what to show + what to say   (normally the only file you edit)
         │
         ├── voice   → one audio clip per spoken line
         │             synthesized (ElevenLabs/OpenAI/Azure) or recorded by hand
@@ -52,14 +53,49 @@ app to allow with `ps -o comm= -p $(ps -o ppid= -p $PPID)`.
 ```sh
 pnpm install
 npx playwright install chromium
-cp .env.example .env            # only needed for a synthetic voice
+cp .env.example .env                        # only needed for a synthetic voice
 cp config.local.example.json config.local.json
-pnpm run doctor                 # ffmpeg, session, host, voice, capture backend
+pnpm run doctor
 ```
 
-`config.local.json` is merged on top of `config.json` and is the right place for anything
-machine-specific: the target host, whether to disable request rewriting, which audio input to
-record from. It is not tracked.
+## Demos
+
+Every demo is a folder. It holds its own script, its own configuration, its own narration and its
+own output, so two demos never collide and a demo is worth sharing on its own.
+
+```
+demos/<id>/
+  demo.yaml      what app, what URL, what it is called
+  scenes.yaml    the script
+  voice/         narration, one clip per beat (not tracked; the manifest is)
+  out/           segments, timeline, the final video (not tracked)
+  NOTES.md       whatever the next person needs to know
+```
+
+```sh
+pnpm run demo:new checkout-flow     # scaffold one
+pnpm run demo:list                  # what this repo holds
+```
+
+Every command works on one demo. With a single demo present it is picked automatically; otherwise
+pass `--demo <id>` or set `"demo"` in `config.local.json`.
+
+## Configuration
+
+Four layers, later wins:
+
+| Layer | Holds | Tracked |
+| --- | --- | --- |
+| `config.json` | tool defaults: pacing, theme, capture, output | yes |
+| `demos/<id>/demo.yaml` | what makes this demo this demo | yes |
+| `config.local.json` | your machine: your server, your microphone | no |
+| command-line flags | this run only | — |
+
+In `config.local.json`, top-level keys apply to every demo and keys under `demos.<id>` apply to
+that one. A host belongs under `demos.<id>`; a microphone belongs at the top. Keeping hosts out of
+`demo.yaml` is what lets a colleague run your demo against their own environment.
+
+Secrets go in `.env`, never in any of the above.
 
 ## Recording
 
@@ -81,22 +117,27 @@ pnpm run render
 Calibrating a demo against a fresh environment is the slow part, so there is a fast loop for it:
 
 ```sh
-pnpm run record --dry-run --scenes basis   # real timing, real clicks, no ffmpeg
+pnpm run record --dry-run --fail-on-warn   # real timing, real clicks, no ffmpeg
 pnpm run probe                             # alt-click any element for a copy-pasteable selector
 ```
 
-A selector that does not match is **skipped with a warning** and the camera holds, so a first take
-always completes. `--strict` turns that into a hard failure instead.
+A dry run writes `demos/<id>/out/dryrun.json`: every action it attempted, in order, with its status
+and, when something went wrong, why. `--fail-on-warn` turns that into an exit code, which is what
+makes the loop something an agent can run unattended.
 
-Output lands in `out/`:
+During a real take a selector that does not match is skipped with a warning and the camera holds,
+so a first take always completes. `--strict` turns that into a hard failure instead.
 
-| File                   | What                                        |
-| ---------------------- | ------------------------------------------- |
-| `<finalName>.mp4`      | the final video, 1080p, with chapters       |
-| `captions.srt`         | subtitles, from the same narration script   |
-| `chapters.md`          | chapter list with the issue numbers covered |
-| `segments/<scene>.mp4` | per-scene raw takes                         |
-| `timeline.json`        | what was recorded when                      |
+Output lands in `demos/<id>/out/`:
+
+| File | What |
+| --- | --- |
+| `<finalName>.mp4` | the final video, 1080p, with chapters |
+| `captions.srt` | subtitles, from the same narration script |
+| `chapters.md` | chapter list with the issue numbers covered |
+| `segments/<scene>.mp4` | per-scene raw takes |
+| `timeline.json` | what was recorded when |
+| `dryrun.json` | the last dry run's verdict |
 
 ## The voice-over
 
@@ -120,16 +161,16 @@ pnpm run vo:check                  # what is missing or out of date
 ```
 
 `vo:record` shows one line at a time, `Enter` starts and stops the take, plays it back and asks
-whether to keep it, redo it or skip it. Each clip is written straight to `voice/manual/<beat-id>.wav`,
-so nothing has to be renamed. Takes are trimmed, loudness-matched to −16 LUFS and downmixed to mono
-on the way in, which keeps a session recorded over several sittings sounding like one.
+whether to keep it, redo it or skip it. Each clip is written straight to `voice/<beat-id>.wav`, so
+nothing has to be renamed. Takes are trimmed, loudness-matched to −16 LUFS and downmixed to mono on
+the way in, which keeps a session recorded over several sittings sounding like one.
 
 Beat ids are positional, so inserting a beat mid-scene would silently re-point every later clip.
 `vo:check` reports that as drift and `record` refuses to start until it is resolved. Pass
 `--allow-tts-gaps` to fill missing lines with synthetic speech for a draft.
 
-Audio takes are not tracked in git; only `voice/manual/manifest.json` is, so drift can be detected
-on a machine that does not have the clips.
+Audio takes are not tracked in git; only `voice/manifest.json` is, so drift can be detected on a
+machine that does not have the clips.
 
 ## Writing a demo
 
@@ -141,25 +182,19 @@ while it is spoken. The beat ends when both the line and the actions are done.
   title: Selecteren in de weergave
   items: ["7183", "9200"] # issues this scene demonstrates
   setup: # runs before the camera rolls
-    - goto: "/{environment}"
+    - goto: view
     - waitFor: "afas-table"
   beats:
-    - say: >
-        Selectie is volledig uitgewerkt.
+    - say: Selectie is volledig uitgewerkt.
       do:
         - click: "afas-table tbody tr"
         - highlight: { target: "afas-toolbar", label: "Rij-acties" }
         - wait: 900
 ```
 
-Actions: `goto`, `reload`, `click`, `dblclick`, `rightclick`, `hover`, `moveTo`, `drag`, `fill`,
-`type`, `press`, `scroll`, `wait`, `waitFor`, `highlight`, `clearHighlight`, `card`, `hideCard`,
-`chapter`, `eval`, `pvmInvoke`, `pvmSet`.
-
-Targets accept a CSS selector, `text=…`, or `{ role, name }` / `{ text }` / `{ label }` /
-`{ testId }`. The pointer glides to its target with easing instead of teleporting, so the cursor
-reads as an interaction in the recording. One exception: `highlight` resolves through
-`querySelectorAll`, so it takes plain CSS only — no Playwright `>>` chaining.
+- [docs/scene-schema.md](docs/scene-schema.md) — every field of a scene and a beat
+- [docs/actions.md](docs/actions.md) — every action, every option
+- [docs/adapters.md](docs/adapters.md) — driving an app that needs more than plain navigation
 
 ## Keeping a demo honest
 
@@ -169,20 +204,3 @@ If the demo is meant to cover a delivery, it can be checked against the board it
 pnpm run board      # cache the Done column of the configured GitHub project
 pnpm run coverage   # list Done items that no scene demonstrates
 ```
-
-## Escape hatch
-
-When something is hard to reach through the UI, drive the application's view-model directly:
-
-```yaml
-- pvmInvoke: { webId: "…", target: "Refresh" }
-- pvmSet: { webId: "…", target: "HiddenByUser", value: true }
-```
-
-The recorder also starts the app's own pub/sub recording on launch, so a take that goes wrong can
-be diagnosed from the captured traffic afterwards.
-
----
-
-`context.md` is a deeper briefing: architecture, the capture backends, platform differences, the
-selectors that need recalibrating per environment, and the pitfalls that have already cost time.
