@@ -17,6 +17,7 @@ import {
 import { buildVoiceTrack } from "./tts.mjs";
 import { collectNarration, selectScenes } from "./scenes.mjs";
 import { getAdapter } from "./adapters/index.mjs";
+import { createReport } from "./report.mjs";
 import { sleep } from "./shell.mjs";
 
 const timelineFile = (config) => join(config.paths.out, "timeline.json");
@@ -58,7 +59,12 @@ export async function record(
     capture: config.capture.mode,
   });
   const adapter = getAdapter(config);
-  const ctx = { page, context, config, strict, adapter };
+  // Only a dry run keeps a report: a real recording is judged by watching the video.
+  const report = dryRun ? createReport(config, script) : null;
+  // A script with no narration anywhere is somebody's deliberate choice; one silent beat in a
+  // narrated script is nearly always an oversight, and worth saying so.
+  const narrated = script.scenes.some((s) => s.beats.some((b) => b.say));
+  const ctx = { page, context, config, strict, adapter, report };
   const awake = dryRun ? { release() {} } : keepDisplayAwake();
   const timeline = readTimeline(config);
   timeline.viewport = config.browser.viewport;
@@ -77,6 +83,7 @@ export async function record(
 
     for (const scene of scenes) {
       console.log(`\n🎬 ${scene.id} — ${scene.title}`);
+      report?.at({ scene: scene.id, beat: null, phase: "setup" });
       await page.evaluate(() => window.__demo?.reset()).catch(() => {});
       await runActions(ctx, scene.setup);
       await waitForApp(page);
@@ -124,6 +131,7 @@ export async function record(
       await page.evaluate((t) => window.__demo?.chapter(t), scene.title);
 
       for (const beat of scene.beats) {
+        report?.at({ beat: beat.id, phase: "beat" });
         // By id first: two beats can carry the same line, and the text-keyed map collapses those.
         const audio = beat.say
           ? (voice.byBeat.get(beat.id) ?? voice.byText.get(beat.say))
@@ -153,6 +161,13 @@ export async function record(
           audio: audio?.file ?? null,
           audioMs: audio?.durationMs ?? 0,
         });
+        report?.beat({
+          index: beats.length - 1,
+          ms: durationMs,
+          audioMs: audio?.durationMs ?? 0,
+          message: narrated && !beat.say ? "beat has no narration" : null,
+          status: narrated && !beat.say ? "warn" : "ok",
+        });
         console.log(
           `   • ${beat.id} ${String(Math.round(durationMs / 100) / 10).padStart(5)}s  ${beat.say.slice(0, 62)}`,
         );
@@ -164,6 +179,7 @@ export async function record(
       await recorder.stop();
       // Off camera: undo anything the scene left behind in the environment, so the next run of
       // this scene starts from the same state.
+      report?.at({ beat: null, phase: "teardown" });
       await runActions(ctx, scene.teardown);
       if (dryRun) continue;
       timeline.scenes[scene.id] = {
@@ -177,6 +193,10 @@ export async function record(
     }
 
     await saveStorageState(context, statePath).catch(() => {});
+  } catch (error) {
+    // A run that fell over is the single most useful thing a report can say, so say it.
+    report?.write(false, error.message.split("\n")[0]);
+    throw error;
   } finally {
     awake.release();
     await context.close().catch(() => {});
@@ -184,6 +204,7 @@ export async function record(
   }
 
   if (!dryRun) writeTimeline(config, timeline);
+  if (report) timeline.dryRun = report.write(true);
   return timeline;
 }
 

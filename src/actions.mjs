@@ -234,7 +234,10 @@ export async function runAction(ctx, rawAction) {
         );
         if (!found) await sleep(250);
       }
-      if (!found) console.warn(`   ⚠️ highlight target not found: ${target}`);
+      if (!found) {
+        ctx.warning = `highlight target not found: ${target}`;
+        console.warn(`   ⚠️ ${ctx.warning}`);
+      }
       if (action.scrim)
         await overlay(page, (on) => window.__demo?.scrim(on), true);
       break;
@@ -278,20 +281,51 @@ export async function runAction(ctx, rawAction) {
   }
 }
 
+/** A short, readable stand-in for whatever the action was aimed at, for the run report. */
+function describeTarget(action) {
+  const spec = action.target ?? action.value;
+  if (spec == null) return null;
+  if (typeof spec !== "object") return String(spec).slice(0, 120);
+  const named =
+    spec.target ?? spec.css ?? spec.text ?? spec.label ?? spec.testId;
+  if (named) return String(named).slice(0, 120);
+  if (spec.role) return `role=${spec.role}[${spec.name ?? ""}]`.slice(0, 120);
+  return null;
+}
+
 export async function runActions(ctx, actions) {
-  for (const action of actions ?? []) {
+  for (const [index, action] of (actions ?? []).entries()) {
     const normalised = normaliseAction(action);
+    const entry = {
+      index,
+      type: normalised.type,
+      target: describeTarget(normalised),
+    };
+    const started = Date.now();
+    ctx.warning = null;
     try {
       await runAction(ctx, normalised);
+      ctx.report?.add({
+        ...entry,
+        status: ctx.warning ? "warn" : "ok",
+        ms: Date.now() - started,
+        message: ctx.warning,
+      });
     } catch (error) {
       // Opruimstappen draaien op goed geluk: dat er niets te doen was is geen waarschuwing waard.
-      if (normalised.optional ?? normalised.value?.optional) continue;
+      const optional = normalised.optional ?? normalised.value?.optional;
+      const message = error.message.split("\n")[0];
+      ctx.report?.add({
+        ...entry,
+        status: optional ? "skipped" : ctx.strict ? "error" : "warn",
+        ms: Date.now() - started,
+        message,
+      });
+      if (optional) continue;
       const description = JSON.stringify(action).slice(0, 160);
       if (ctx.strict)
         throw new Error(`action failed ${description}: ${error.message}`);
-      console.warn(
-        `   ⚠️ skipped ${description}: ${error.message.split("\n")[0]}`,
-      );
+      console.warn(`   ⚠️ skipped ${description}: ${message}`);
     }
   }
 }

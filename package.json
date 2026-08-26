@@ -5,6 +5,8 @@
   "type": "module",
   "description": "Scripted screen-demo recorder: Playwright drives the app, ffmpeg records it, one audio clip per spoken line.",
   "scripts": {
+    "demo:new": "node src/cli.mjs demo:new",
+    "demo:list": "node src/cli.mjs demo:list",
     "auth": "node src/cli.mjs auth",
     "probe": "node src/cli.mjs probe",
     "board": "node src/cli.mjs board",

@@ -14,6 +14,8 @@ import {
 import { syncBoard, coverage } from "./board.mjs";
 import { probe } from "./probe.mjs";
 import { getAdapter } from "./adapters/index.mjs";
+import { summarise, problems } from "./report.mjs";
+import { newDemo, printDemos } from "./demos.mjs";
 import { captureBackend } from "./capture.mjs";
 import { run } from "./shell.mjs";
 
@@ -42,8 +44,8 @@ try {
     overrides: args.env ? { target: { environment: args.env } } : {},
   });
 } catch (error) {
-  // help has to keep working before the first demo exists.
-  if (command !== "help") {
+  // These have to keep working before the first demo exists, or there is no way to make one.
+  if (!["help", "demo:new", "demo:list"].includes(command)) {
     console.error(`\n❌ ${error.message}`);
     process.exit(1);
   }
@@ -185,20 +187,34 @@ try {
       });
       break;
 
-    case "record":
+    case "record": {
       guardDrift();
-      await record(config, script, {
+      const timeline = await record(config, script, {
         scenes: args.scenes,
         strict: !!args.strict,
         dryRun: !!args["dry-run"],
         allowTtsGaps: !!args["allow-tts-gaps"],
       });
-      console.log(
-        args["dry-run"]
-          ? "\n✅ dry run done — no video was captured."
-          : "\n✅ recording done — run `pnpm run render` to produce the final video.",
-      );
+      if (!timeline.dryRun) {
+        console.log(
+          "\n✅ recording done — run `pnpm run render` to produce the final video.",
+        );
+        break;
+      }
+      console.log("\n✅ dry run done — no video was captured.");
+      console.log(summarise(timeline.dryRun));
+      const bad = problems(timeline.dryRun.report);
+      for (const p of bad.slice(0, 20))
+        console.log(
+          `   ${p.status === "error" ? "❌" : "⚠️ "} ${p.beat ?? p.scene} ${p.type}` +
+            `${p.target ? ` → ${p.target}` : ""}: ${p.message}`,
+        );
+      if (bad.length > 20) console.log(`   … and ${bad.length - 20} more`);
+      // An agent iterating on a script needs a verdict it cannot misread, not console output.
+      if (args["fail-on-warn"] && !timeline.dryRun.report.clean)
+        process.exitCode = 1;
       break;
+    }
 
     case "render": {
       const timeline = readTimeline(config);
@@ -231,9 +247,33 @@ try {
       await doctor();
       break;
 
+    case "demo:list":
+      printDemos(config?.demo.id);
+      break;
+
+    case "demo:new": {
+      const id = args._[1];
+      if (!id)
+        throw new Error(
+          "Give the demo an id: `pnpm run demo:new checkout-flow`.",
+        );
+      const made = newDemo(id, {
+        title: typeof args.title === "string" ? args.title : undefined,
+      });
+      console.log(`✅ created demos/${made.id}
+
+Next:
+  1. point demos/${made.id}/demo.yaml at the app
+  2. write the scenes in demos/${made.id}/scenes.yaml
+  3. pnpm run record --demo ${made.id} --dry-run --fail-on-warn`);
+      break;
+    }
+
     default:
       console.log(`demo-director — scripted, narrated screen demos
 
+  pnpm run demo:new <id>          scaffold a new demo under demos/
+  pnpm run demo:list              which demos this repo holds
   pnpm run doctor                 check local prerequisites
   pnpm run auth                   log in once and store the session
   pnpm run probe                  alt-click elements to get scene selectors
@@ -253,8 +293,12 @@ try {
   flags: --demo <id> --script <file> --env <code> --host <url> --voice <provider>
          --capture screen|playwright --no-futurize --strict
          --dry-run          walk the script at real speed without capturing
+         --fail-on-warn     exit non-zero unless the dry run is clean
          --allow-tts-gaps   fill missing hand-recorded clips with synthetic speech
-         --device <name>    audio input for vo:record (see doctor)`);
+         --device <name>    audio input for vo:record (see doctor)
+
+  A dry run also writes demos/<id>/out/dryrun.json: every action it attempted and
+  what became of it. That, not the console, is the thing to read when a script breaks.`);
   }
 } catch (error) {
   console.error(`\n❌ ${error.message}`);
