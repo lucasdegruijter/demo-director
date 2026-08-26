@@ -4,8 +4,10 @@ You are making a screen demo. A developer tells you what to show; you produce a
 recorded, scripted demo of it. They record the narration in their own voice at the end.
 Everything before that is yours.
 
-Read [docs/actions.md](docs/actions.md) and [docs/scene-schema.md](docs/scene-schema.md)
-before writing any script. Do not guess the schema from an existing demo.
+Read [docs/actions.md](docs/actions.md), [docs/scene-schema.md](docs/scene-schema.md) and
+[docs/commands.md](docs/commands.md) before writing any script. Do not guess the schema from an
+existing demo. When something behaves oddly, [docs/troubleshooting.md](docs/troubleshooting.md)
+probably already knows why.
 
 ## The contract
 
@@ -70,6 +72,10 @@ machines are not.
 selectors is worse than no script, because it fails halfway through a ten-minute
 recording rather than immediately.
 
+Check how many times it matches, not just that it does. Every target resolves to its
+first match without a word, so a selector matching a hidden duplicate looks perfect until
+you watch the video.
+
 Open the app and check. If the environment needs a login, `pnpm run auth` once. Use
 Playwright directly, or `pnpm run probe --demo <id>` and ask the developer to alt-click
 the elements you need.
@@ -82,16 +88,21 @@ when the app actually changes.
 Scene by scene, and dry-run each one as you finish it rather than all of them at the
 end:
 
-    pnpm run record --demo <id> --dry-run --fail-on-warn --scenes <scene>
+    pnpm run record --demo <id> --dry-run --headed --fail-on-warn --scenes <scene>
 
-Read `demos/<id>/out/dryrun.json`, not the console. It has every action, in order, with
-its status and why it failed. Fix and repeat until the exit code is zero.
+Read `demos/<id>/out/dryrun.json` for the verdict and the console for the detail: the report
+says which action failed and why, the console prints the action's full YAML. Fix and repeat
+until the exit code is zero.
 
 Then the whole thing:
 
-    pnpm run record --demo <id> --dry-run --fail-on-warn
+    pnpm run record --demo <id> --dry-run --headed --fail-on-warn
 
 A clean full dry run is the bar. Not "mostly working".
+
+A clean run is necessary and not sufficient. An action can succeed and still do the wrong
+thing — the first of several matches, a menu that opened somewhere off screen. Watch the
+browser while it walks.
 
 ### Narration
 

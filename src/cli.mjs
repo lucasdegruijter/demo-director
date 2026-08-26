@@ -265,7 +265,7 @@ try {
 Next:
   1. point demos/${made.id}/demo.yaml at the app
   2. write the scenes in demos/${made.id}/scenes.yaml
-  3. pnpm run record --demo ${made.id} --dry-run --fail-on-warn`);
+  3. pnpm run record --demo ${made.id} --dry-run --headed --fail-on-warn`);
       break;
     }
 
@@ -291,14 +291,16 @@ Next:
   "demo" in config.local.json. With only one demo present it is used automatically.
 
   flags: --demo <id> --script <file> --env <code> --host <url> --voice <provider>
-         --capture screen|playwright --no-futurize --strict
+         --capture screen|playwright --headed --no-futurize --strict
          --dry-run          walk the script at real speed without capturing
          --fail-on-warn     exit non-zero unless the dry run is clean
          --allow-tts-gaps   fill missing hand-recorded clips with synthetic speech
          --device <name>    audio input for vo:record (see doctor)
 
   A dry run also writes demos/<id>/out/dryrun.json: every action it attempted and
-  what became of it. That, not the console, is the thing to read when a script breaks.`);
+  what became of it. That, not the console, is the thing to read when a script breaks.
+
+  docs/commands.md has the full list. AGENTS.md is the workflow for an agent.`);
   }
 } catch (error) {
   console.error(`\n❌ ${error.message}`);

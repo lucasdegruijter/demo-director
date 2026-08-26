@@ -1,0 +1,74 @@
+{
+  "intro.1": {
+    "hash": "bdf378386ee0",
+    "text": "Almost nobody comes to Wikipedia to browse."
+  },
+  "intro.2": {
+    "hash": "c48b43e81b51",
+    "text": "They arrive with one thing in mind and want to be reading about it within seconds."
+  },
+  "intro.3": {
+    "hash": "72c81271059d",
+    "text": "So the whole experience is built around the one box that sits at the top of every page."
+  },
+  "intro.4": {
+    "hash": "4db5264dbcd3",
+    "text": "Let us use it to look something up."
+  },
+  "search.1": {
+    "hash": "22219673cbd2",
+    "text": "Suppose you want to know how coffee gets from a farm to your cup."
+  },
+  "search.2": {
+    "hash": "d61741ed36a3",
+    "text": "You do not need to know the exact title of the article."
+  },
+  "search.3": {
+    "hash": "e32415582735",
+    "text": "After a few letters Wikipedia already offers the articles it thinks you mean."
+  },
+  "search.4": {
+    "hash": "8a7daaa24bc3",
+    "text": "Each one carries a short description, so the drink is easy to tell apart from the shop that sells it."
+  },
+  "search.5": {
+    "hash": "e4d63be12aa6",
+    "text": "Choosing one takes you straight to the article, with no results page in between."
+  },
+  "article.1": {
+    "hash": "ce9204ceb1f6",
+    "text": "Every article opens the same way, so you always know where to look."
+  },
+  "article.2": {
+    "hash": "ee392483a280",
+    "text": "The opening paragraphs summarise the entire subject, and are written to stand on their own."
+  },
+  "article.3": {
+    "hash": "7cd6e6c3e889",
+    "text": "Beside them, the panel gathers the plain facts you would otherwise have to dig out of the prose."
+  },
+  "article.4": {
+    "hash": "da3c71f50f08",
+    "text": "And then the article keeps going, for rather a long way."
+  },
+  "contents.1": {
+    "hash": "a71966d9ac9d",
+    "text": "An article this size is a reference, not something anyone reads end to end."
+  },
+  "contents.2": {
+    "hash": "1b020d1fc1d4",
+    "text": "The list on the left is the whole article in outline, and it follows you down the page."
+  },
+  "contents.3": {
+    "hash": "164c45e656c5",
+    "text": "A section with more underneath it opens where it stands, so you can look one level deeper without losing your place."
+  },
+  "contents.4": {
+    "hash": "60df5dbbc772",
+    "text": "And picking a line puts you in that part of the article immediately."
+  },
+  "contents.5": {
+    "hash": "2083be531ddf",
+    "text": "One box and one list, and a very long article stops being intimidating."
+  }
+}

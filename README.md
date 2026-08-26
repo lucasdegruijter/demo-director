@@ -117,8 +117,8 @@ pnpm run render
 Calibrating a demo against a fresh environment is the slow part, so there is a fast loop for it:
 
 ```sh
-pnpm run record --dry-run --fail-on-warn   # real timing, real clicks, no ffmpeg
-pnpm run probe                             # alt-click any element for a copy-pasteable selector
+pnpm run record --dry-run --headed --fail-on-warn   # real timing, real clicks, no ffmpeg
+pnpm run probe                                      # alt-click any element for a selector
 ```
 
 A dry run writes `demos/<id>/out/dryrun.json`: every action it attempted, in order, with its status
@@ -194,7 +194,9 @@ while it is spoken. The beat ends when both the line and the actions are done.
 
 - [docs/scene-schema.md](docs/scene-schema.md) — every field of a scene and a beat
 - [docs/actions.md](docs/actions.md) — every action, every option
+- [docs/commands.md](docs/commands.md) — every command and flag
 - [docs/adapters.md](docs/adapters.md) — driving an app that needs more than plain navigation
+- [docs/troubleshooting.md](docs/troubleshooting.md) — the failures that have already cost time
 
 ## Keeping a demo honest
 

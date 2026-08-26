@@ -21,13 +21,68 @@ function locate(page, spec) {
   throw new Error(`cannot resolve target: ${JSON.stringify(spec)}`);
 }
 
+/**
+ * Moves the pointer along an eased path instead of teleporting, and keeps the drawn cursor in sync.
+ * Playwright dispatches mouse events through CDP without moving the real OS pointer, so the overlay
+ * cursor is what the recording actually shows.
+ */
+async function glide(page, x, y, { steps = 26, settleMs = 90 } = {}) {
+  const from = page.__demoCursor ?? { x: x - 240, y: y - 160 };
+  for (let i = 1; i <= steps; i += 1) {
+    const t = easeInOut(i / steps);
+    const at = { x: from.x + (x - from.x) * t, y: from.y + (y - from.y) * t };
+    await page.mouse.move(at.x, at.y);
+    await page
+      .evaluate((p) => window.__demo?.cursor(p.x, p.y), at)
+      .catch(() => {});
+    await sleep(8);
+  }
+  page.__demoCursor = { x, y };
+  await sleep(settleMs);
+}
+
+async function pointAt(page, spec, options = {}) {
+  // A single-key action puts { target, ... } in `value`, so unwrap it here.
+  const target = spec?.target ?? spec;
+  const locator = locate(page, target);
+  await locator
+    .scrollIntoViewIfNeeded({ timeout: options.timeout ?? 15000 })
+    .catch(() => {});
+  const box = await locator.boundingBox({ timeout: options.timeout ?? 15000 });
+  if (!box) throw new Error(`target has no box: ${JSON.stringify(target)}`);
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await glide(page, point.x, point.y, options);
+  return { locator, point };
+}
+
+const overlay = (page, fn, ...args) =>
+  page.evaluate(fn, ...args).catch(() => {});
+
+/** Actions that do their job without a value, so a bare `- clearHighlight` means what it says. */
+const NO_VALUE_ACTIONS = new Set(["reload", "clearHighlight", "hideCard"]);
+
 export function normaliseAction(raw) {
-  if (typeof raw === "string")
-    return { type: "wait", value: Number(raw) || 500 };
+  if (typeof raw === "number") return { type: "wait", value: raw };
+  if (typeof raw === "string") {
+    if (NO_VALUE_ACTIONS.has(raw)) return { type: raw };
+    // Anything else standing on its own used to become a 500ms wait, which meant a mistyped or
+    // value-less action passed the dry run while doing nothing at all.
+    const ms = Number(raw);
+    if (Number.isFinite(ms)) return { type: "wait", value: ms };
+    throw new Error(
+      `'${raw}' needs a value. Write '${raw}: <target>', or if you meant a pause, a number.`,
+    );
+  }
   const keys = Object.keys(raw);
   // The 'type' action shares its name with the discriminator field, so only treat a string as one.
   if (typeof raw.type === "string") return raw;
-  if (keys.length === 1) return { type: keys[0], value: raw[keys[0]] };
+  // A single-key action carries its options inside the value, so lift them where the switch reads
+  // them: `{ highlight: { target, scrim: true } }` must mean the same as the long form.
+  if (keys.length === 1) {
+    const value = raw[keys[0]];
+    const options = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    return { ...options, type: keys[0], value };
+  }
   return { type: keys[0], value: raw[keys[0]], ...raw };
 }
 
@@ -288,9 +343,10 @@ function describeTarget(action) {
   if (typeof spec !== "object") return String(spec).slice(0, 120);
   const named =
     spec.target ?? spec.css ?? spec.text ?? spec.label ?? spec.testId;
-  if (named) return String(named).slice(0, 120);
+  if (named && typeof named !== "object") return String(named).slice(0, 120);
   if (spec.role) return `role=${spec.role}[${spec.name ?? ""}]`.slice(0, 120);
-  return null;
+  // Better an ugly selector in the report than "[object Object]", which tells nobody anything.
+  return JSON.stringify(named ?? spec).slice(0, 120);
 }
 
 export async function runActions(ctx, actions) {
@@ -312,7 +368,7 @@ export async function runActions(ctx, actions) {
         message: ctx.warning,
       });
     } catch (error) {
-      // Opruimstappen draaien op goed geluk: dat er niets te doen was is geen waarschuwing waard.
+      // Cleanup steps run on the off-chance: that there was nothing to do is not a warning.
       const optional = normalised.optional ?? normalised.value?.optional;
       const message = error.message.split("\n")[0];
       ctx.report?.add({

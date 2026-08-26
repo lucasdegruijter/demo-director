@@ -24,7 +24,7 @@
     "viewport": { "width": 1600, "height": 900 },
     "windowPosition": { "x": 40, "y": 60 },
     "maximize": false,
-    "locale": "nl-NL",
+    "locale": "en-US",
     "timezone": "Europe/Amsterdam",
     "storageState": null,
     "slowMoMs": 0,
@@ -46,7 +46,7 @@
 
   "voice": {
     "provider": "openai",
-    "language": "nl-NL",
+    "language": "en-US",
     "speed": 1,
     "elevenlabs": {
       "voiceId": "dLPO5AsXc3FZDbTh1IKa",
@@ -58,14 +58,14 @@
     "openai": {
       "model": "gpt-4o-mini-tts",
       "voice": "cedar",
-      "instructions": "Spreek vloeiend Nederlands als moedertaalspreker, met een rustig, professioneel en vriendelijk tempo. Je presenteert een productdemo aan collega's: leg uit, jaag niet, en leg lichte nadruk op de functionaliteit die je benoemt. Spreek 'Profit Web' uit als een merknaam."
+      "instructions": "Speak at a calm, professional, friendly pace. You are presenting a product demo to colleagues: explain, do not rush, and put light emphasis on the functionality you name."
     },
     "azure": {
       "region": "westeurope",
-      "voice": "nl-NL-FennaNeural"
+      "voice": "en-US-JennyNeural"
     },
     "say": {
-      "voice": "Xander",
+      "voice": "Alex",
       "rate": 175
     },
     "manual": {

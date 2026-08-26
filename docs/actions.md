@@ -12,7 +12,12 @@ Three shapes, all equivalent where they overlap. Use the shortest one that fits.
 - click: { target: "Opslaan", force: true }
 - { type: click, target: "Opslaan", force: true }   # when you need `type` itself
 - 800                                    # a bare number is a wait, in milliseconds
+- clearHighlight:                        # an action that needs no value; keep the colon
 ```
+
+That trailing colon matters. `- clearHighlight` without it is a bare YAML string, and
+only `reload`, `clearHighlight` and `hideCard` are recognised in that form; anything else
+is rejected rather than quietly treated as a pause.
 
 ## Targets
 
@@ -29,6 +34,15 @@ Anywhere an action takes a target you can write:
 
 Prefer `role` and `label`. They break when the app changes meaning, which is when you
 want a demo to break, and survive when it changes only its markup.
+
+**`highlight` is the exception.** It resolves inside the page rather than through
+Playwright, so it takes a plain CSS string only — no `role`, `label`, `testId` or `css`
+object, and no Playwright `>>` chaining. It does walk shadow roots, so a descendant
+selector that crosses a shadow boundary works there where `querySelector` would not.
+
+**Every target resolves to its first match, silently.** A selector matching twice is
+more dangerous than one matching none, because nothing warns you and the demo may point
+at a hidden duplicate. Check the match count in the browser, not just that it matched.
 
 ## Options on any action
 

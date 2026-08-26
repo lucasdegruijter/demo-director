@@ -1,0 +1,24 @@
+# Everything that makes this demo this demo. Tool-wide defaults live in ../../config.json,
+# machine-specific overrides (your own server, your microphone) in ../../config.local.json.
+
+title: Wikipedia
+description: >
+  A short tour of the Wikipedia reading experience for a non-technical audience: finding an
+  article from the search box, getting your bearings on it, and moving around it with the
+  table of contents.
+
+target:
+  # Public site, so nothing here is machine-specific and nothing belongs in config.local.json.
+  baseUrl: https://en.wikipedia.org
+  startPath: /wiki/Main_Page
+  viewPath: /wiki/Coffee
+
+app:
+  # 'generic' drives any web app: plain navigation, optional readiness and login selectors.
+  # See docs/adapters.md before reaching for anything else.
+  adapter: generic
+  readySelector: "#content"
+  loginSelector: null
+
+output:
+  finalName: wikipedia.mp4

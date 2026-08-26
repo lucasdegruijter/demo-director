@@ -14,6 +14,8 @@ target:
   # demos.${id} instead, so a colleague can run the same demo against their environment.
   baseUrl: http://localhost:3000
   startPath: /
+  # Optional second landing point, reachable in a scene as "goto: view".
+  # viewPath: /some/deep/link
 
 app:
   # 'generic' drives any web app: plain navigation, optional readiness and login selectors.
