@@ -3,24 +3,24 @@
 `demos/<id>/scenes.yaml` is the script. Everything the video does comes from here.
 
 ```yaml
-title: Weergaven in Profit Web
-subtitle: Opgeleverd, juli 2026
+title: Checkout, end to end
+subtitle: Shipped, July 2026
 
 scenes:
   - id: filter
-    title: Filteren
+    title: Filtering
     items: [124, 131]
     setup:
       - goto: view
       - waitFor: { role: table }
     beats:
-      - say: Je filtert direct op de kolom zelf.
+      - say: You filter on the column itself now.
         do:
           - click: { role: button, name: Filter }
-          - highlight: { target: ".filter-panel", label: "Filterpaneel" }
+          - highlight: { target: ".filter-panel", label: "Filter panel" }
         hold: 600
     teardown:
-      - click: { target: "Sluiten", optional: true, timeout: 1500 }
+      - click: { target: "Close", optional: true, timeout: 1500 }
 ```
 
 ## Top level

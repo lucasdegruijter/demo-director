@@ -128,9 +128,9 @@ pnpm run demo:list
 ```
 
 Every command works on one demo. With a single demo present it is picked automatically; otherwise
-pass `--demo <id>` or set `"demo"` in `config.local.json`. This repo ships three:
-`wikipedia` (a small worked example against a public site), `weergave` (a real ten-minute delivery
-demo) and `smoke` (a two-beat sanity check).
+pass `--demo <id>` or set `"demo"` in `config.local.json`. This repo ships two: `wikipedia`, a
+worked example against a public site that runs on a fresh clone, and `smoke`, a two-beat sanity
+check.
 
 ## Configuration
 

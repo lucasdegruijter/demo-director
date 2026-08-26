@@ -49,8 +49,9 @@ const check = async (url, expectMounted) => {
   return ok;
 };
 
+// The second URL must be off the allowed host: the overlay should refuse to mount there.
 const a = await check(`${allowed}/demo/home`, true);
-const b = await check("https://idp.example.com/Account/Login", false);
+const b = await check(process.env.SMOKE_FOREIGN_URL ?? "https://example.com/Account/Login", false);
 
 await browser.close();
 process.exit(a && b ? 0 : 1);

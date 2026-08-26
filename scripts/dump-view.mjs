@@ -1,7 +1,7 @@
 /**
- * Dumps candidate selectors for the table-based scenes on a given weergave URL.
+ * Dumps candidate selectors for the table-based scenes on a given view URL.
  *
- *   node scripts/dump-view.mjs "https://app.example.com/demo/..."
+ *   node scripts/dump-view.mjs "https://your-app.example.com/demo/..."
  */
 import { loadConfig } from "../src/config.mjs";
 import { launchBrowser, waitForApp } from "../src/browser.mjs";

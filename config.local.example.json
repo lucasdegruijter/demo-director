@@ -14,13 +14,9 @@
 
   "$demos": "Per-demo overrides. A host lives here rather than in demo.yaml, so the demo stays runnable by somebody else.",
   "demos": {
-    "weergave": {
+    "checkout-flow": {
       "target": {
-        "baseUrl": "http://localhost:7170",
-        "environment": "erp1"
-      },
-      "futurize": {
-        "enabled": false
+        "baseUrl": "http://localhost:3000"
       }
     }
   }

@@ -13,3 +13,6 @@ demos/*/out/
 # Voice-over takes are large binaries; only the drift manifest is worth tracking.
 demos/*/voice/*
 !demos/*/voice/manifest.json
+
+# Demos that are not ours to publish. Keep the folder, keep it out of git.
+demos/weergave/
