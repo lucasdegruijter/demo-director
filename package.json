@@ -4,6 +4,12 @@
   "private": true,
   "type": "module",
   "description": "Scripted screen-demo recorder: Playwright drives the app, ffmpeg records it, one audio clip per spoken line.",
+  "license": "MIT",
+  "author": "Lucas de Gruijter",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lucasdegruijter/demo-director.git"
+  },
   "scripts": {
     "demo:new": "node src/cli.mjs demo:new",
     "demo:list": "node src/cli.mjs demo:list",

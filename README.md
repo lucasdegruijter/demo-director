@@ -260,3 +260,7 @@ If the demo covers a delivery, check it against the board it delivers:
 pnpm run board      # cache the Done column of the configured GitHub project
 pnpm run coverage   # list Done items that no scene demonstrates
 ```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
