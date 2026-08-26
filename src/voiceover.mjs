@@ -5,10 +5,10 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
   writeFileSync,
 } from "node:fs";
 import { extname, join } from "node:path";
-import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { MANUAL_EXTENSIONS, manualClipFor, manualDir } from "./tts.mjs";
 import { collectNarration } from "./scenes.mjs";
@@ -212,6 +212,60 @@ async function play(file) {
     ]).catch(() => {}));
 }
 
+/** The Enter that stops the take is audible in it, so drop the last fraction of a second. */
+async function trimTail(file, trimMs) {
+  const duration = await probeDuration(file).catch(() => 0);
+  const keepMs = duration - trimMs;
+  if (!trimMs || keepMs < 300) return duration;
+  const trimmed = `${file}.trim.wav`;
+  try {
+    await run("ffmpeg", [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-y",
+      "-i",
+      file,
+      "-t",
+      (keepMs / 1000).toFixed(3),
+      // Stream copy would cut on a packet boundary; re-encoding PCM to PCM is lossless and exact.
+      "-c:a",
+      "pcm_s16le",
+      trimmed,
+    ]);
+    renameSync(trimmed, file);
+    return keepMs;
+  } catch {
+    return duration;
+  }
+}
+
+/**
+ * Reads one keystroke, so a take is started, kept or redone without an extra Enter. Returns the
+ * lowercased character, or "" for Enter. Falls back to line input when stdin is not a terminal.
+ */
+function pressKey(prompt) {
+  return new Promise((resolve) => {
+    stdout.write(prompt);
+    const raw = Boolean(stdin.isTTY);
+    if (raw) stdin.setRawMode(true);
+    stdin.resume();
+    stdin.once("data", (buffer) => {
+      if (raw) stdin.setRawMode(false);
+      stdin.pause();
+      const input = buffer.toString("utf8");
+      // Raw mode swallows Ctrl+C, so the only way out of a long session is to handle it here.
+      if (input === "\u0003") {
+        stdout.write("^C\n");
+        process.exit(130);
+      }
+      const key = /^[\r\n]/.test(input) ? "" : input.trim().toLowerCase()[0];
+      stdout.write(`${key ?? ""}\n`);
+      resolve(key ?? "");
+    });
+  });
+}
+
 /**
  * Reads every line out loud one at a time and writes the take straight to the filename the manual
  * provider expects, so the ~46 clips never have to be renamed by hand.
@@ -251,78 +305,90 @@ export async function recordClips(
     if (start < 0) throw new Error(`Unknown beat id '${from}'.`);
     lines = lines.slice(start);
   }
-  if (!force) lines = lines.filter((l) => !manualClipFor(config, l.beatId));
 
-  if (!lines.length) {
+  // Already recorded lines stay in the list rather than being filtered out, so `b` can walk back
+  // into a take from an earlier session; the session just starts at the first one still missing.
+  const firstMissing = lines.findIndex((l) => !manualClipFor(config, l.beatId));
+  if (!lines.length || (firstMissing < 0 && !force && !from)) {
     console.log(
       "✅ Every requested line is already recorded. Use --force to redo them.",
     );
     return;
   }
+  let index = force || from ? 0 : Math.max(0, firstMissing);
 
   const manifest = readManifest(config);
-  const rl = createInterface({ input: stdin, output: stdout });
   console.log(
     `\n🎙  ${lines.length} regels · invoer '${input}'\n` +
-      "   [Enter] start en stopt de opname · r = opnieuw · p = afspelen · s = overslaan · q = stoppen\n",
+      "   Eén toets is genoeg: [Enter] start en stopt de opname · r = opnieuw · p = afspelen\n" +
+      "   b = terug naar de vorige regel · s = overslaan · q = stoppen\n",
   );
 
-  try {
-    for (const [i, line] of lines.entries()) {
-      console.log(
-        `\n──────── ${i + 1}/${lines.length}  ${line.beatId} ────────`,
-      );
-      console.log(`\n${line.text}\n`);
+  let stopped = false;
+  while (index < lines.length && !stopped) {
+    const line = lines[index];
+    const existing = manualClipFor(config, line.beatId);
+    console.log(
+      `\n──────── ${index + 1}/${lines.length}  ${line.beatId}${existing ? " · al opgenomen" : ""} ────────`,
+    );
+    console.log(`\n${line.text}\n`);
 
-      const answer = (await rl.question("[Enter] opnemen > "))
-        .trim()
-        .toLowerCase();
-      if (answer === "q") break;
-      if (answer === "s") continue;
+    const answer = await pressKey(
+      "[Enter] opnemen · b = vorige · p = afspelen · s = overslaan · q = stoppen > ",
+    );
+    if (answer === "q") break;
+    if (answer === "s") {
+      index += 1;
+      continue;
+    }
+    if (answer === "b") {
+      index = Math.max(0, index - 1);
+      continue;
+    }
+    if (answer === "p") {
+      if (existing) await play(existing);
+      else console.log("   nog niets opgenomen voor deze regel.");
+      continue;
+    }
 
-      const file = join(dir, `${line.beatId}.wav`);
-      let keep = false;
-      let stopped = false;
-      while (!keep && !stopped) {
-        const session = startClipRecording(input, file);
-        await rl.question("⏺  opnemen… [Enter] stoppen > ");
-        const stderr = await session.stop();
-        if (!existsSync(file)) {
-          console.log(`❌ opname mislukt: ${stderr.trim().slice(-400)}`);
-          break;
-        }
-        const durationMs = await probeDuration(file).catch(() => 0);
-        console.log(`   ${(durationMs / 1000).toFixed(1)}s`);
-        await play(file);
-
-        let retake = false;
-        while (!keep && !retake && !stopped) {
-          const verdict = (
-            await rl.question(
-              "[Enter] houden · r = opnieuw · p = afspelen · q = stoppen > ",
-            )
-          )
-            .trim()
-            .toLowerCase();
-          if (verdict === "p") await play(file);
-          else if (verdict === "r") retake = true;
-          else if (verdict === "q") stopped = true;
-          else keep = true;
-        }
-      }
-
-      if (keep || stopped) {
-        manifest[line.beatId] = { hash: textHash(line.text), text: line.text };
-        writeManifest(config, manifest);
-      }
-      if (stopped) {
-        console.log("\n⏹  gestopt.");
+    const file = join(dir, `${line.beatId}.wav`);
+    let keep = false;
+    let failed = false;
+    while (!keep && !stopped && !failed) {
+      const session = startClipRecording(input, file);
+      await pressKey("⏺  opnemen… [Enter] stoppen > ");
+      const stderr = await session.stop();
+      if (!existsSync(file)) {
+        console.log(`❌ opname mislukt: ${stderr.trim().slice(-400)}`);
+        failed = true;
         break;
       }
+      const durationMs = await trimTail(
+        file,
+        config.voice.manual?.trimTailMs ?? 0,
+      );
+      console.log(`   ${(durationMs / 1000).toFixed(1)}s`);
+      await play(file);
+
+      let retake = false;
+      while (!keep && !retake && !stopped) {
+        const verdict = await pressKey(
+          "[Enter] houden · r = opnieuw · p = afspelen · q = stoppen > ",
+        );
+        if (verdict === "p") await play(file);
+        else if (verdict === "r") retake = true;
+        else if (verdict === "q") stopped = true;
+        else keep = true;
+      }
     }
-  } finally {
-    rl.close();
+
+    if ((keep || stopped) && existsSync(file)) {
+      manifest[line.beatId] = { hash: textHash(line.text), text: line.text };
+      writeManifest(config, manifest);
+    }
+    if (keep || failed) index += 1;
   }
+  if (stopped) console.log("\n⏹  gestopt.");
 
   console.log("\n✅ klaar — controleer met `pnpm run vo:check`.");
 }

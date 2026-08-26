@@ -56,6 +56,68 @@ async function pointAt(page, spec, options = {}) {
 const overlay = (page, fn, ...args) =>
   page.evaluate(fn, ...args).catch(() => {});
 
+const appIsRunning = (page) =>
+  page.evaluate(() => !!window.afasApp?.dev?.navigate).catch(() => false);
+
+/**
+ * The development build announces that Profit has no private key for the data with a modal, and
+ * leaves the view spinning until it is acknowledged. It is build noise, not a failure.
+ */
+async function dismissDevKeyDialog(page) {
+  const dialog = page.locator('afas-dialog:has-text("Duplicate key found")');
+  try {
+    await dialog.waitFor({ state: "visible", timeout: 6000 });
+    await dialog.getByRole("button", { name: "OK" }).click({ timeout: 3000 });
+  } catch {
+    // No dialog on this view.
+  }
+}
+
+/** Client-side navigation through the app's router. Returns false when it is not usable. */
+async function inAppNavigate(page, url, prefix) {
+  try {
+    if (new URL(url).origin !== new URL(page.url()).origin) return false;
+  } catch {
+    return false;
+  }
+  return page
+    .evaluate(
+      ([full, root]) => {
+        const target = new URL(full);
+        // The router expects a decoded path below the environment segment, which afasApp.rootPath
+        // does not include — it is "/" even when the app is served from /erp1.
+        const query = target.search
+          ? `?${[...target.searchParams].map(([k, v]) => `${k}=${v}`).join("&")}`
+          : "";
+        let path = decodeURI(target.pathname) + query + target.hash;
+        if (root && path.startsWith(root))
+          path = path.slice(root.length) || "/";
+        window.afasApp.dev.navigate(path);
+        return true;
+      },
+      [url, prefix],
+    )
+    .catch(() => false);
+}
+
+/**
+ * The router silently drops a navigation now and then, leaving the app on the page it was already
+ * showing. Every action that follows then runs against the wrong screen, so confirm the landing.
+ */
+async function navigatedTo(page, url) {
+  const wanted = new URL(url);
+  const start = wanted.searchParams.get("start");
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    const current = new URL(page.url());
+    const arrived = start
+      ? current.searchParams.get("start") === start
+      : decodeURI(current.pathname) === decodeURI(wanted.pathname);
+    if (arrived) return true;
+    await sleep(500);
+  }
+  return false;
+}
+
 export function normaliseAction(raw) {
   if (typeof raw === "string")
     return { type: "wait", value: Number(raw) || 500 };
@@ -87,6 +149,27 @@ export async function runAction(ctx, rawAction) {
       // The app keeps the running process when only the query string changes, so a direct jump from
       // one view to another silently keeps showing the old one.
       const isProcess = (u) => /process\?start=/.test(u);
+      // A full page load of a deep link fails on the local dev server ("onverwachte server fout"),
+      // so route through the app's own router whenever it is already running.
+      let arrived = false;
+      if (await appIsRunning(page)) {
+        const prefix = `/${config.target.environment}`;
+        for (let attempt = 0; attempt < 3 && !arrived; attempt += 1) {
+          if (isProcess(url) && isProcess(page.url())) {
+            // Starting the next process before the previous session has torn down trips the app's
+            // "Previous notification handler was not properly removed", so let home settle first.
+            await inAppNavigate(page, config.target.startUrl, prefix);
+            await navigatedTo(page, config.target.startUrl);
+            await page.waitForLoadState("networkidle").catch(() => {});
+            await sleep(3000);
+          }
+          if (!(await inAppNavigate(page, url, prefix))) break;
+          await page.waitForLoadState("networkidle").catch(() => {});
+          await dismissDevKeyDialog(page);
+          arrived = await navigatedTo(page, url);
+        }
+      }
+      if (arrived) break;
       if (isProcess(url) && isProcess(page.url())) {
         await page.goto(config.target.startUrl, {
           waitUntil: "domcontentloaded",
@@ -95,12 +178,14 @@ export async function runAction(ctx, rawAction) {
       }
       await page.goto(url, { waitUntil: "domcontentloaded" });
       await page.waitForLoadState("networkidle").catch(() => {});
+      await dismissDevKeyDialog(page);
       break;
     }
 
     case "reload":
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.waitForLoadState("networkidle").catch(() => {});
+      await dismissDevKeyDialog(page);
       break;
 
     case "click": {
@@ -112,6 +197,8 @@ export async function runAction(ctx, rawAction) {
       await locator.click({
         timeout: action.timeout ?? 15000,
         modifiers: action.modifiers ?? value?.modifiers,
+        // Tooltips in this app open on hover and then swallow the click that follows.
+        force: action.force ?? value?.force ?? false,
       });
       break;
     }
@@ -206,13 +293,20 @@ export async function runAction(ctx, rawAction) {
       break;
 
     case "type": {
+      const text = action.text ?? value?.text ?? "";
+      const delay = action.delay ?? value?.delay ?? 65;
       // A single-key action puts everything in `value`, and { target, text } would otherwise be
       // read by locate() as a getByText spec.
-      const locator = locate(page, action.target ?? value?.target ?? value);
+      const target = action.target ?? value?.target ?? (value?.text ? null : value);
+      // Comboboxes that open their own search box on focus swallow the first keystroke, so a
+      // targetless `type` lets a preceding click open the box before anything is typed.
+      if (!target) {
+        await page.keyboard.type(text, { delay });
+        break;
+      }
+      const locator = locate(page, target);
       await locator.click();
-      await locator.pressSequentially(action.text ?? value?.text ?? "", {
-        delay: action.delay ?? value?.delay ?? 65,
-      });
+      await locator.pressSequentially(text, { delay });
       break;
     }
 
@@ -329,9 +423,12 @@ export async function runAction(ctx, rawAction) {
 
 export async function runActions(ctx, actions) {
   for (const action of actions ?? []) {
+    const normalised = normaliseAction(action);
     try {
-      await runAction(ctx, action);
+      await runAction(ctx, normalised);
     } catch (error) {
+      // Opruimstappen draaien op goed geluk: dat er niets te doen was is geen waarschuwing waard.
+      if (normalised.optional ?? normalised.value?.optional) continue;
       const description = JSON.stringify(action).slice(0, 160);
       if (ctx.strict)
         throw new Error(`action failed ${description}: ${error.message}`);

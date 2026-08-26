@@ -12,6 +12,7 @@ import {
   viewportRect,
   segmentPath,
   parkRealPointer,
+  keepDisplayAwake,
 } from "./capture.mjs";
 import { buildVoiceTrack } from "./tts.mjs";
 import { collectNarration, selectScenes } from "./scenes.mjs";
@@ -56,6 +57,7 @@ export async function record(
     capture: config.capture.mode,
   });
   const ctx = { page, context, config, strict };
+  const awake = dryRun ? { release() {} } : keepDisplayAwake();
   const timeline = readTimeline(config);
   timeline.viewport = config.browser.viewport;
   timeline.title = script.title;
@@ -158,6 +160,9 @@ export async function record(
       await sleep(config.pacing.sceneGapMs);
       await page.evaluate(() => window.__demo?.reset()).catch(() => {});
       await recorder.stop();
+      // Off camera: undo anything the scene left behind in the environment, so the next run of
+      // this scene starts from the same state.
+      await runActions(ctx, scene.teardown);
       if (dryRun) continue;
       timeline.scenes[scene.id] = {
         title: scene.title,
@@ -171,6 +176,7 @@ export async function record(
 
     await saveStorageState(context, statePath).catch(() => {});
   } finally {
+    awake.release();
     await context.close().catch(() => {});
     await browser.close().catch(() => {});
   }

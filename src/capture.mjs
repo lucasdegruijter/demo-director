@@ -36,6 +36,8 @@ async function findScreenDevice() {
 }
 
 const even = (n) => Math.max(2, Math.round(n / 2) * 2);
+/** Offsets, unlike sizes, are legitimately 0 once the window is maximized to the screen corner. */
+const evenOffset = (n) => Math.max(0, Math.round(n / 2) * 2);
 
 /**
  * ffmpeg input arguments for grabbing the screen. gdigrab crops at the source when a rect is
@@ -168,8 +170,8 @@ export async function viewportRect(page) {
   }));
 
   const rect = {
-    x: even(r.x * scale),
-    y: even(r.y * scale),
+    x: evenOffset(r.x * scale),
+    y: evenOffset(r.y * scale),
     w: even(r.w * scale),
     h: even(r.h * scale),
   };
@@ -271,6 +273,44 @@ export async function startScreenRecording(config, rect, outFile) {
         );
       }
       return outFile;
+    },
+  };
+}
+
+/**
+ * gdigrab keeps writing frames after Windows blanks the display, but they are black, so the run has
+ * to tell Windows it is busy. ES_CONTINUOUS is bound to the thread that sets it, which is why this
+ * runs in a helper process: killing it is what releases the request.
+ */
+export function keepDisplayAwake() {
+  if (!IS_WINDOWS) return { release() {} };
+  const script = [
+    "Add-Type -Name Power -Namespace Demo -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint flags);'",
+    // ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED, as a literal because Windows
+    // PowerShell reads 0x80000000 as a negative Int32 and then refuses to pass it as a uint.
+    "[void][Demo.Power]::SetThreadExecutionState([uint32]2147483651)",
+    "while ($true) { Start-Sleep -Seconds 30 }",
+  ].join("; ");
+  const child = spawn(
+    "powershell",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-EncodedCommand",
+      Buffer.from(script, "utf16le").toString("base64"),
+    ],
+    { stdio: "ignore", windowsHide: true },
+  );
+  let failed = false;
+  child.on("error", (e) => {
+    failed = true;
+    console.warn(
+      `   could not hold the display awake (${e.message}) — turn off the screen saver and display timeout by hand.`,
+    );
+  });
+  return {
+    release() {
+      if (!failed) child.kill();
     },
   };
 }

@@ -17,6 +17,7 @@
   "browser": {
     "viewport": { "width": 1600, "height": 900 },
     "windowPosition": { "x": 40, "y": 60 },
+    "maximize": false,
     "locale": "nl-NL",
     "timezone": "Europe/Amsterdam",
     "storageState": "state/auth.json",
@@ -64,6 +65,7 @@
     "manual": {
       "dir": "voice/manual",
       "inputDevice": null,
+      "trimTailMs": 350,
       "fallbackProvider": "openai"
     }
   },

@@ -23,6 +23,7 @@ function normaliseScene(raw, index) {
   scene.title = scene.title ?? scene.id;
   scene.items = (scene.items ?? []).map(String);
   scene.setup = scene.setup ?? [];
+  scene.teardown = scene.teardown ?? [];
   scene.beats = (scene.beats ?? []).map((beat, i) =>
     normaliseBeat(beat, scene.id, i),
   );

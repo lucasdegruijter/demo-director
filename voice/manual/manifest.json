@@ -152,8 +152,8 @@
     "text": "Je eigen instellingen op een weergave, zoals kolombreedtes en sortering, worden voor je onthouden."
   },
   "instellingen.2": {
-    "hash": "206470f55466",
-    "text": "Ga je terug naar het startscherm en open je de weergave later opnieuw, dan staat alles nog zoals jij het had. Wil je terug naar de standaard, dan kan dat altijd in één klik."
+    "hash": "fe39266d5382",
+    "text": "In datzelfde menu exporteer je je weergave. Naast Excel kan dat nu ook naar het open ODF-formaat, zodat je je gegevens ook kwijt kunt in LibreOffice of OpenOffice."
   },
   "schermen.1": {
     "hash": "7c00cba5bb2b",
@@ -182,5 +182,57 @@
   "outro.2": {
     "hash": "c31efe965c0b",
     "text": "Dank voor het kijken."
+  },
+  "filter.1": {
+    "hash": "b71bfd5ae0a7",
+    "text": "Zoeken in een weergave begint bij het snelfilter, boven elke kolom. Ik zoek hier alle boekingen op een omzetrekening."
+  },
+  "filter.2": {
+    "hash": "768388ac26a6",
+    "text": "Dat werkt prima voor één vraag. Maar echte vragen hebben vaak meerdere voorwaarden. Daarvoor is er nu het filter, met condities."
+  },
+  "filter.3": {
+    "hash": "6ea930d94b14",
+    "text": "En let op wat er gebeurt als het filter opent: je snelfilter staat er al in. Je begint dus nooit met een leeg scherm, maar altijd met wat je net zocht."
+  },
+  "filter.4": {
+    "hash": "4170b3997727",
+    "text": "Een filter geef je een naam, zodat je hem later terugvindt. Ik ga op zoek naar omzet die aandacht vraagt."
+  },
+  "filter.5": {
+    "hash": "bbe00a6eae52",
+    "text": "Onder de eerste regel zet ik een tweede voorwaarde. Elke regel is een veld, met daarnaast hoe je erop wilt filteren. Regels onder elkaar gelden allemaal tegelijk: dit én dat."
+  },
+  "filter.6": {
+    "hash": "54d5b82d7a42",
+    "text": "Bij elk veld kies je zelf hoe streng je bent. Gelijk aan, begint met, is leeg. Ik neem Bevat, en zoek op boekingen waar het woord correctie in de omschrijving staat."
+  },
+  "filter.7": {
+    "hash": "ea7dd3062e98",
+    "text": "Wil je ook gevallen zien die net niet aan die voorwaarden voldoen, dan zet je er een tweede kolom naast. De kop zegt precies wat er gebeurt: of op deze waarde."
+  },
+  "filter.8": {
+    "hash": "230669d4dbb3",
+    "text": "In die tweede kolom zoek ik omzetboekingen zonder omschrijving. Kolommen naast elkaar gelden namelijk als alternatieven: dit óf dat."
+  },
+  "filter.9": {
+    "hash": "c43c4da89568",
+    "text": "Voordat je opslaat kun je het resultaat bekijken. Voorbeeld laat meteen zien welke regels je overhoudt, zonder dat je het filter al hoeft te bewaren."
+  },
+  "filter.10": {
+    "hash": "5697c6ba9691",
+    "text": "Klopt het, dan sla je het op. Het filter wordt meteen toegepast, en je ziet bovenin welk filter actief is."
+  },
+  "filter.11": {
+    "hash": "edc84c3736d6",
+    "text": "Je filter blijft bewaard. Je kunt hem aanpassen, verwijderen, of kopiëren als vertrekpunt voor een volgende vraag."
+  },
+  "filter.12": {
+    "hash": "05d1358346d9",
+    "text": "Zo bouw je een set filters op voor de vragen die jij vaak stelt. Je kiest ze uit de lijst, en met één klik zet je het filter weer uit."
+  },
+  "instellingen.3": {
+    "hash": "206470f55466",
+    "text": "Ga je terug naar het startscherm en open je de weergave later opnieuw, dan staat alles nog zoals jij het had. Wil je terug naar de standaard, dan kan dat altijd in één klik."
   }
 }

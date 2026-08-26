@@ -90,20 +90,33 @@ export async function launchBrowser(
   config,
   { headless = false, capture = "none", useStorageState = true } = {},
 ) {
-  const { viewport, windowPosition, locale, timezone, storageState, slowMoMs } =
-    config.browser;
+  const {
+    viewport,
+    windowPosition,
+    maximize,
+    locale,
+    timezone,
+    storageState,
+    slowMoMs,
+  } = config.browser;
 
   // With screen capture the OS window is what gets recorded, so the window must be sized directly
   // and the page viewport left unemulated. Playwright's own recorder needs a fixed emulated viewport.
   const screenCapture = capture === "screen";
   const chromeHeight = 88; // title bar + toolbar, so the viewport itself ends up at the configured size
+  // A fixed window size larger than the screen hangs off the edge and gets cropped by the desktop.
+  const fillScreen = maximize && !headless;
 
   const browser = await chromium.launch({
     headless,
     slowMo: slowMoMs || undefined,
     args: [
-      `--window-position=${windowPosition.x},${windowPosition.y}`,
-      `--window-size=${viewport.width},${viewport.height + chromeHeight}`,
+      ...(fillScreen
+        ? ["--start-maximized"]
+        : [
+            `--window-position=${windowPosition.x},${windowPosition.y}`,
+            `--window-size=${viewport.width},${viewport.height + chromeHeight}`,
+          ]),
       "--hide-crash-restore-bubble",
       "--disable-infobars",
       // LocalNetworkAccessChecks blocks the app's pubsub websocket once the futurizer has
@@ -132,13 +145,52 @@ export async function launchBrowser(
   await context.addInitScript(
     overlaySource(config.theme, [new URL(config.target.baseUrl).origin]),
   );
+  // A cell can hold a tel: or mailto: link. Following one hands the URL to Windows, which throws a
+  // "choose an app" dialog over the recording, so swallow those activations before the browser acts.
+  await context.addInitScript(() => {
+    const blockExternal = (event) => {
+      const anchor = event
+        .composedPath()
+        .find((node) => node?.tagName === "A" && node.href);
+      if (!anchor) return;
+      try {
+        if (!/^https?:$/.test(new URL(anchor.href).protocol))
+          event.preventDefault();
+      } catch {}
+    };
+    document.addEventListener("click", blockExternal, true);
+    document.addEventListener("auxclick", blockExternal, true);
+  });
   if (config.futurize.enabled) await applyFuturizer(context, config);
 
   const page = await context.newPage();
+  if (fillScreen) await maximizeWindow(context, page);
   page.on("pageerror", (e) =>
     console.warn(`   page error: ${String(e).slice(0, 200)}`),
   );
   return { browser, context, page, statePath };
+}
+
+/** --start-maximized is ignored for pages opened after launch, so ask the browser directly. */
+async function maximizeWindow(context, page) {
+  try {
+    const cdp = await context.newCDPSession(page);
+    const { windowId } = await cdp.send("Browser.getWindowForTarget");
+    // Chrome refuses a state change while the window is already maximized on some builds.
+    await cdp
+      .send("Browser.setWindowBounds", {
+        windowId,
+        bounds: { windowState: "normal" },
+      })
+      .catch(() => {});
+    await cdp.send("Browser.setWindowBounds", {
+      windowId,
+      bounds: { windowState: "maximized" },
+    });
+    await cdp.detach();
+  } catch (error) {
+    console.warn(`   could not maximize the window: ${error.message}`);
+  }
 }
 
 export async function saveStorageState(context, statePath) {
