@@ -86,10 +86,42 @@ function screenInputArgs({ device, fps, cursor, clicks, rect }) {
 let scalePromise = null;
 
 /**
+ * The virtual desktop in logical units, as Windows counts it: origin and size. gdigrab grabs that
+ * whole rectangle and counts its offsets from *its* top-left, which stops being the primary
+ * display's corner the moment a second monitor sits to the left of or above it — there the origin
+ * is negative. `window.screenX` is measured from the primary display instead, so without this the
+ * crop lands a screen too far left, silently, and the take is of the wrong monitor.
+ *
+ * Returns nulls off Windows: avfoundation grabs one display, whose origin is always its own corner.
+ */
+async function virtualDesktop() {
+  if (!IS_WINDOWS) return null;
+  try {
+    const { stdout } = await run("powershell", [
+      "-NoProfile",
+      "-Command",
+      "Add-Type -AssemblyName System.Windows.Forms; " +
+        "$v = [System.Windows.Forms.SystemInformation]::VirtualScreen; " +
+        '"$($v.X),$($v.Y),$($v.Width),$($v.Height)"',
+    ]);
+    const [x, y, w, h] = stdout.trim().split(",").map(Number);
+    if ([x, y, w, h].some((n) => !Number.isFinite(n)) || w <= 0 || h <= 0)
+      return null;
+    return { x, y, w, h };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Captured pixels per CSS pixel. This is *not* devicePixelRatio: on a scaled Retina display
  * avfoundation records the panel's native resolution while the browser reports logical points,
  * so the two differ (e.g. 3456 native / 1800 logical = 1.92, not 2) and the crop drifts.
  * Windows display scaling causes the same mismatch, so the measurement is shared.
+ *
+ * The frame is divided by the logical size of whatever was grabbed. On Windows that is the whole
+ * virtual desktop, so dividing by one monitor's width would overstate the scale by the number of
+ * monitors beside it.
  */
 async function measureCaptureScale(page) {
   const device = await findScreenDevice();
@@ -120,11 +152,17 @@ async function measureCaptureScale(page) {
     w: window.screen.width,
     h: window.screen.height,
   }));
-  const scale = nativeW / screen.w;
+  const desktop = await virtualDesktop();
+  const grabbed = desktop ?? { x: 0, y: 0, w: screen.w, h: screen.h };
+  const scale = nativeW / grabbed.w;
+  const spans = desktop && desktop.w > screen.w;
   console.log(
-    `   screen ${screen.w}x${screen.h} pt → ${nativeW}x${nativeH} px (scale ${scale.toFixed(3)})`,
+    `   screen ${screen.w}x${screen.h} pt → ${nativeW}x${nativeH} px (scale ${scale.toFixed(3)})` +
+      (spans
+        ? `, desktop ${grabbed.w}x${grabbed.h} pt at (${grabbed.x},${grabbed.y})`
+        : ""),
   );
-  return { scale, nativeW, nativeH };
+  return { scale, nativeW, nativeH, desktop };
 }
 
 /**
@@ -159,7 +197,7 @@ export async function parkRealPointer(page) {
 /** Screen-space rectangle of the page viewport, in captured pixels. */
 export async function viewportRect(page) {
   scalePromise ??= measureCaptureScale(page);
-  const { scale, nativeW, nativeH } = await scalePromise;
+  const { scale, nativeW, nativeH, desktop } = await scalePromise;
 
   const r = await page.evaluate(() => ({
     x: window.screenX,
@@ -169,15 +207,22 @@ export async function viewportRect(page) {
     dpr: window.devicePixelRatio,
   }));
 
+  // Offsets are left where the browser puts them: gdigrab addresses the desktop in the same
+  // coordinates as window.screenX, negative origin and all, so shifting them to the grabbed
+  // frame's own top-left would push the crop a monitor to the right.
   const rect = {
     x: evenOffset(r.x * scale),
     y: evenOffset(r.y * scale),
     w: even(r.w * scale),
     h: even(r.h * scale),
   };
-  // ffmpeg errors out if the crop window leaves the frame, so clamp it to the captured screen.
-  rect.w = even(Math.min(rect.w, nativeW - rect.x));
-  rect.h = even(Math.min(rect.h, nativeH - rect.y));
+  // ffmpeg errors out if the crop window leaves the frame, so clamp it to the far edge of the
+  // desktop — which is not nativeW/nativeH once the desktop starts left of, or above, the primary
+  // display.
+  const right = desktop ? (desktop.x + desktop.w) * scale : nativeW;
+  const bottom = desktop ? (desktop.y + desktop.h) * scale : nativeH;
+  rect.w = even(Math.min(rect.w, right - rect.x));
+  rect.h = even(Math.min(rect.h, bottom - rect.y));
   return { ...rect, css: r };
 }
 
