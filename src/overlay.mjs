@@ -144,6 +144,14 @@ export function overlaySource(theme, origins = []) {
       const tag = ring.querySelector('.tag');
       tag.textContent = label || '';
       tag.style.display = label ? '' : 'none';
+      /* The tag sits above the ring and starts at its left edge, so a target at the top of the page
+         — a column header — or one against the right edge — a trailing button — pushes it out of
+         the frame, where it is cut off without a word. Hang it under the ring when there is no room
+         above, and pull it back inside when it runs past the right edge. */
+      tag.style.top = top < 40 ? (Math.max(bottom - top, 0) + 8) + 'px' : '';
+      tag.style.left = '0px';
+      const overhang = left + tag.offsetWidth - (window.innerWidth - 8);
+      if (overhang > 0) tag.style.left = -Math.min(overhang, left - 4) + 'px';
       ring.classList.add('show');
       return true;
     },
