@@ -9,6 +9,10 @@ There are three places to put it. Pick the smallest one that fits.
 ## 1. An action, for this demo only
 
 `demos/<id>/actions.mjs`. Loaded automatically if it exists, no registration anywhere.
+So is every `.mjs` file in `demos/<id>/actions/`, in the same form, so that agents writing
+different scenes each keep their verbs in a file of their own, `actions/<scene>.mjs`. A
+verb name may exist once across all of them; a second definition is an error, not an
+override.
 
 ```js
 export default {
@@ -28,7 +32,7 @@ export default {
 };
 ```
 
-Each key becomes a verb in `scenes.yaml`, and behaves like a built-in — it appears in
+Each key becomes a verb in the script, and behaves like a built-in — it appears in
 `dryrun.json`, honours `optional`, and fails the run when it throws.
 
 ```yaml
@@ -53,6 +57,28 @@ as well as `value.skus`.
 | `point(spec)` | glide the drawn cursor to a target and return `{ locator, point }` |
 | `run(action)` | run a built-in, so a verb can compose them |
 | `report` | the dry-run report, or `null` |
+| `fast` | `true` in a `--fast` dry run: skip any pause that is only there for the viewer |
+| `event(type, data)` | note something in the timeline for the renderer, timed now |
+| `preview` | `true` in a dry run, where nothing is captured |
+
+### Telling the renderer what happened
+
+A verb that goes through `ctx.point()` and `ctx.run()` is already in the timeline, because the
+built-ins it runs log themselves. One that acts on the page directly should say so, or the
+camera will not know to look:
+
+```js
+async pickSwatch(ctx, action, value) {
+  const swatch = ctx.locate(`[data-colour="${value}"]`);
+  const box = await swatch.boundingBox();
+  await swatch.dispatchEvent("pointerdown");
+  ctx.event("click", { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+},
+```
+
+Coordinates are CSS pixels of the viewport, rects are `{ x, y, w, h }`. Use a type from
+[timeline.md](timeline.md) to get the renderer's stock behaviour, or one of your own, which
+renderers ignore unless taught otherwise. In a dry run `event` does nothing.
 
 Use `ctx.point()` rather than clicking a locator directly whenever the viewer should see
 the interaction happen. That is what makes a custom verb look like the built-ins on

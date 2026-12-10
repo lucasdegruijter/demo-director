@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { ffmpeg, probeDuration } from "./shell.mjs";
+import { compose } from "./compose/index.mjs";
 
 const pad = (n, width = 2) => String(n).padStart(width, "0");
 
@@ -74,7 +75,13 @@ async function buildSceneAudio(config, scene, outFile) {
   return outFile;
 }
 
-export async function render(config, timeline, { order }) {
+/** Produces the final video: a version 2 timeline is composed, an older take is only stitched. */
+export async function render(config, timeline, { order, script } = {}) {
+  if (timeline.version === 2) return compose(config, timeline, { order, script });
+  return stitch(config, timeline, { order });
+}
+
+async function stitch(config, timeline, { order }) {
   const scenes = order
     .map((id) => ({ id, ...timeline.scenes[id] }))
     .filter((scene) => {

@@ -1,7 +1,13 @@
 #!/usr/bin/env node
-import { existsSync } from "node:fs";
+import { existsSync, renameSync } from "node:fs";
+import { join } from "node:path";
 import { loadConfig } from "./config.mjs";
-import { loadScript, collectNarration, selectScenes } from "./scenes.mjs";
+import {
+  loadScript,
+  collectNarration,
+  isCardScene,
+  selectScenes,
+} from "./scenes.mjs";
 import { record, auth, readTimeline } from "./record.mjs";
 import { render } from "./render.mjs";
 import { buildVoiceTrack, resolveProvider } from "./tts.mjs";
@@ -13,9 +19,11 @@ import {
 } from "./voiceover.mjs";
 import { syncBoard, coverage } from "./board.mjs";
 import { probe } from "./probe.mjs";
+import { inspect } from "./inspect.mjs";
+import { serveBrowser } from "./browser.mjs";
 import { resolveAdapter } from "./adapters/index.mjs";
 import { summarise, problems } from "./report.mjs";
-import { newDemo, printDemos } from "./demos.mjs";
+import { newDemo, newScene, printDemos } from "./demos.mjs";
 import { captureBackend } from "./capture.mjs";
 import { run } from "./shell.mjs";
 
@@ -61,6 +69,7 @@ const script = [
   "record",
   "render",
   "all",
+  "draft",
   "voice",
   "vo:sheet",
   "vo:check",
@@ -68,7 +77,7 @@ const script = [
   "coverage",
   "list",
 ].includes(command)
-  ? loadScript(config, args.script)
+  ? loadScriptOrExit()
   : null;
 
 try {
@@ -79,6 +88,14 @@ try {
 
     case "probe":
       await probe(config);
+      break;
+
+    case "inspect":
+      await inspect(config, args, process.argv.slice(3));
+      break;
+
+    case "browser":
+      await serveBrowser(config, { headless: !!args.headless });
       break;
 
     case "board": {
@@ -188,11 +205,17 @@ try {
       break;
 
     case "record": {
-      guardDrift();
+      const fast = !!args.fast;
+      const storyboard = !!args.storyboard;
+      if (!fast) guardDrift();
       const timeline = await record(config, script, {
         scenes: args.scenes,
         strict: !!args.strict,
-        dryRun: !!args["dry-run"],
+        dryRun: !!args["dry-run"] || fast || storyboard,
+        fast,
+        headed: !!args.headed,
+        storyboard,
+        reportName: typeof args.report === "string" ? args.report : undefined,
         allowTtsGaps: !!args["allow-tts-gaps"],
       });
       if (!timeline.dryRun) {
@@ -203,6 +226,8 @@ try {
       }
       console.log("\n✅ dry run done — no video was captured.");
       console.log(summarise(timeline.dryRun));
+      if (timeline.storyboard)
+        console.log(`🖼  storyboard: ${timeline.storyboard}`);
       const bad = problems(timeline.dryRun.report);
       for (const p of bad.slice(0, 20))
         console.log(
@@ -223,7 +248,7 @@ try {
           ? String(args.scenes).split(",")
           : script.scenes.map((s) => s.id)
       ).map((s) => s.trim());
-      const file = await render(config, timeline, { order });
+      const file = await render(config, timeline, { order, script });
       console.log(`\n✅ ${file}`);
       break;
     }
@@ -233,13 +258,32 @@ try {
       const timeline = await record(config, script, {
         scenes: args.scenes,
         strict: !!args.strict,
+        headed: !!args.headed,
         allowTtsGaps: !!args["allow-tts-gaps"],
       });
       const order = script.scenes
-        .map((s) => s.id)
-        .filter((id) => timeline.scenes[id]);
-      const file = await render(config, timeline, { order });
+        .filter((s) => isCardScene(s) || timeline.scenes[s.id])
+        .map((s) => s.id);
+      const file = await render(config, timeline, { order, script });
       console.log(`\n✅ ${file}`);
+      break;
+    }
+
+    case "draft": {
+      const draft = draftConfig(config);
+      const timeline = await record(draft, script, {
+        scenes: args.scenes,
+        strict: !!args.strict,
+        headed: !!args.headed,
+        allowTtsGaps: true,
+      });
+      const order = script.scenes
+        .filter((s) => isCardScene(s) || timeline.scenes[s.id])
+        .map((s) => s.id);
+      const rendered = await render(draft, timeline, { order, script });
+      const file = join(config.paths.out, draft.output.finalName);
+      renameSync(rendered, file);
+      console.log(`\n✅ ${file} — a draft: synthetic voice, 720p.`);
       break;
     }
 
@@ -257,15 +301,39 @@ try {
         throw new Error(
           "Give the demo an id: `pnpm run demo:new checkout-flow`.",
         );
+      const scenes =
+        typeof args.scenes === "string"
+          ? args.scenes.split(",").map((s) => s.trim())
+          : [];
       const made = newDemo(id, {
         title: typeof args.title === "string" ? args.title : undefined,
+        scenes,
       });
-      console.log(`✅ created demos/${made.id}
+      console.log(`✅ created demos/${made.id}${scenes.length ? ` with ${scenes.length} scene files` : ""}
 
 Next:
   1. point demos/${made.id}/demo.yaml at the app
-  2. write the scenes in demos/${made.id}/scenes.yaml
-  3. pnpm run record --demo ${made.id} --dry-run --headed --fail-on-warn`);
+  2. ${scenes.length ? "fill in" : "add"} the scenes: ${scenes.length ? `demos/${made.id}/scenes/<id>.yaml` : `pnpm run scene:new <id> --demo ${made.id}`}
+  3. pnpm run record --demo ${made.id} --fast --fail-on-warn`);
+      break;
+    }
+
+    case "scene:new": {
+      const text = (value) => (typeof value === "string" ? value : undefined);
+      if (!args._[1])
+        throw new Error(
+          "Give the scene an id: `pnpm run scene:new cart --demo checkout-flow`.",
+        );
+      const made = newScene(config, args._[1], {
+        title: text(args.title),
+        intent: text(args.intent),
+        goto: text(args.goto),
+        after: text(args.after),
+        script: text(args.script),
+      });
+      console.log(
+        `✅ created demos/${config.demo.id}/scenes/${made.id}.yaml and listed it in the script`,
+      );
       break;
     }
 
@@ -273,10 +341,14 @@ Next:
       console.log(`demo-director — scripted, narrated screen demos
 
   pnpm run demo:new <id>          scaffold a new demo under demos/
+  pnpm run scene:new <id>         add a scene file to a demo and list it in the script
   pnpm run demo:list              which demos this repo holds
   pnpm run doctor                 check local prerequisites
   pnpm run auth                   log in once and store the session
   pnpm run probe                  alt-click elements to get scene selectors
+  pnpm run inspect                list a screen's elements with verified targets and match counts
+  pnpm run browser [--headless]   keep a browser warm for dry runs to reuse
+  pnpm run storyboard             fast dry run + a page with one frame per beat
   pnpm run board                  cache the Done items of the demo's GitHub project
   pnpm run coverage               which board items the script does/doesn't show
   pnpm run voice [--force]        synthesize the voice-over
@@ -286,25 +358,56 @@ Next:
   pnpm run record [--scenes a,b]  drive the app and capture video
   pnpm run render [--scenes a,b]  mux voice-over + stitch the final cut
   pnpm run demo                   record + render in one go
+  pnpm run draft                  quick preview: headless take, synthetic voice, 720p
 
   Every command works on one demo under demos/. Pick it with --demo <id>, or set
   "demo" in config.local.json. With only one demo present it is used automatically.
 
   flags: --demo <id> --script <file> --env <code> --host <url> --voice <provider>
-         --capture screen|playwright --headed --no-futurize --strict
+         --capture screen|playwright --no-futurize --strict
          --dry-run          walk the script at real speed without capturing
+         --fast             dry run without pacing or voice: selectors and flow only
+         --storyboard       dry run that also writes out/storyboard.html
+         --headed           show the browser during a dry run (headless otherwise)
+         --report <name>    write the dry-run report to out/dryrun.<name>.json
          --fail-on-warn     exit non-zero unless the dry run is clean
          --allow-tts-gaps   fill missing hand-recorded clips with synthetic speech
          --device <name>    audio input for vo:record (see doctor)
 
   A dry run also writes demos/<id>/out/dryrun.json: every action it attempted and
   what became of it. That, not the console, is the thing to read when a script breaks.
+  With --scenes it is out/dryrun.<scenes>.json, so runs of different scenes can overlap.
 
   docs/commands.md has the full list. AGENTS.md is the workflow for an agent.`);
   }
 } catch (error) {
   console.error(`\n❌ ${error.message}`);
   process.exitCode = 1;
+}
+
+function loadScriptOrExit() {
+  try {
+    return loadScript(config, args.script);
+  } catch (error) {
+    console.error(`\n❌ ${error.message}`);
+    process.exit(1);
+  }
+}
+
+function draftConfig(config) {
+  const out = join(config.paths.out, "draft");
+  return {
+    ...config,
+    capture: { ...config.capture, mode: "playwright" },
+    output: {
+      ...config.output,
+      resolution: "1280x720",
+      finalName: `${config.demo.id}.draft.mp4`,
+      preset: "veryfast",
+      crf: 24,
+    },
+    paths: { ...config.paths, out, segments: join(out, "segments") },
+  };
 }
 
 /** Beat ids are positional, so an inserted beat silently re-points every clip after it. */

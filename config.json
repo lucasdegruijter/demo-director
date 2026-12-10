@@ -33,6 +33,7 @@
 
   "capture": {
     "mode": "screen",
+    "screencastScale": 2,
     "fps": 30,
     "crf": 18,
     "preset": "medium",
@@ -83,9 +84,7 @@
   },
 
   "theme": {
-    "accent": "#0079c1",
-    "cardBackground": "#005FAA",
-    "font": "-apple-system, 'Segoe UI', Roboto, sans-serif",
+    "preset": "graphite",
     "captions": true
   },
 

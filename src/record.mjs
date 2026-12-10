@@ -1,4 +1,10 @@
-import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import {
   launchBrowser,
@@ -8,17 +14,19 @@ import {
 } from "./browser.mjs";
 import { runActions } from "./actions.mjs";
 import {
-  startScreenRecording,
-  viewportRect,
+  startCapture,
   segmentPath,
   parkRealPointer,
   keepDisplayAwake,
 } from "./capture.mjs";
 import { buildVoiceTrack } from "./tts.mjs";
-import { collectNarration, selectScenes } from "./scenes.mjs";
+import { collectNarration, isCardScene, selectScenes } from "./scenes.mjs";
 import { resolveAdapter, adapterFor } from "./adapters/index.mjs";
 import { createReport } from "./report.mjs";
+import { shootBeat, writeStoryboard } from "./storyboard.mjs";
 import { sleep } from "./shell.mjs";
+
+const TIMELINE_VERSION = 2;
 
 const timelineFile = (config) => join(config.paths.out, "timeline.json");
 
@@ -34,39 +42,142 @@ function writeTimeline(config, timeline) {
   writeFileSync(timelineFile(config), JSON.stringify(timeline, null, 2));
 }
 
+function retireLegacyTakes(config, timeline) {
+  if (timeline.version === TIMELINE_VERSION) return timeline;
+  const old = Object.keys(timeline.scenes ?? {});
+  if (old.length) {
+    const backup = join(config.paths.out, "timeline.v1.json");
+    copyFileSync(timelineFile(config), backup);
+    console.warn(
+      `⚠️  ${old.length} earlier take(s) were recorded with the cards and captions in the picture ` +
+        `and cannot be mixed with new ones: ${old.join(", ")}.
+` +
+        `   They are dropped from the timeline (kept in ${backup}); record those scenes again.
+`,
+    );
+  }
+  return { version: TIMELINE_VERSION, scenes: {} };
+}
+
+const round = (value) =>
+  typeof value === "number" ? Math.round(value * 10) / 10 : value;
+
+function compactEventData(data) {
+  const out = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (value === undefined || value === null) continue;
+    out[key] = key.toLowerCase().endsWith("rect")
+      ? {
+          x: round(value.x),
+          y: round(value.y),
+          w: round(value.w),
+          h: round(value.h),
+        }
+      : round(value);
+  }
+  return out;
+}
+
 export async function record(
   config,
   script,
-  { scenes: filter, strict = false, dryRun = false, allowTtsGaps = false } = {},
+  {
+    scenes: filter,
+    strict = false,
+    dryRun = false,
+    fast = false,
+    headed = false,
+    storyboard = false,
+    reportName,
+    allowTtsGaps = false,
+  } = {},
 ) {
-  const scenes = selectScenes(script, filter);
+  const scenes = selectScenes(script, filter).filter((scene) => !isCardScene(scene));
   if (dryRun)
     console.log(
-      "🧪 dry run — the script is walked at real speed, but nothing is captured.\n",
+      fast
+        ? "⚡ fast dry run — every action runs, the pacing and the voice do not. Nothing is captured.\n"
+        : "🧪 dry run — the script is walked at real speed, but nothing is captured.\n",
     );
-  const voice = await buildVoiceTrack(config, collectNarration(script), {
-    // A dry run is for calibrating selectors, so it must not be blocked by a missing take.
-    allowTtsGaps: allowTtsGaps || dryRun,
-    onProgress: ({ index, total, cached, text }) =>
-      console.log(
-        `  voice ${index}/${total} ${cached ? "(cached)" : "→"} ${text.slice(0, 70)}`,
-      ),
-  });
-  console.log(`\n🎙  voice provider: ${voice.provider}\n`);
+  // A fast run paces nothing by the narration, so it needs no voice and no API key.
+  const voice = fast
+    ? { byBeat: new Map(), byText: new Map() }
+    : await buildVoiceTrack(config, collectNarration(script), {
+        // A dry run is for calibrating selectors, so it must not be blocked by a missing take.
+        allowTtsGaps: allowTtsGaps || dryRun,
+        onProgress: ({ index, total, cached, text }) =>
+          console.log(
+            `  voice ${index}/${total} ${cached ? "(cached)" : "→"} ${text.slice(0, 70)}`,
+          ),
+      });
+  if (!fast) console.log(`\n🎙  voice provider: ${voice.provider}\n`);
+  const pace = (ms) => (fast ? null : sleep(ms));
 
-  mkdirSync(config.paths.segments, { recursive: true });
-  const { browser, context, page, statePath } = await launchBrowser(config, {
-    capture: config.capture.mode,
-  });
+  if (!dryRun) mkdirSync(config.paths.segments, { recursive: true });
+  const { browser, context, page, statePath, shared } = await launchBrowser(
+    config,
+    dryRun
+      ? {
+          headless: !headed,
+          capture: config.capture.mode === "screen" ? "screen" : "none",
+          shared: true,
+        }
+      : {
+          capture: config.capture.mode,
+          headless: config.capture.mode === "playwright" && !headed,
+        },
+  );
+  if (shared) console.log("   using the browser kept warm by `pnpm run browser`");
   const adapter = adapterFor(page);
   // Only a dry run keeps a report: a real recording is judged by watching the video.
-  const report = dryRun ? createReport(config, script) : null;
+  const report = dryRun
+    ? createReport(config, script, {
+        name: reportName ?? (filter ? scenes.map((s) => s.id).join("+") : null),
+      })
+    : null;
   // A script with no narration anywhere is somebody's deliberate choice; one silent beat in a
   // narrated script is nearly always an oversight, and worth saying so.
   const narrated = script.scenes.some((s) => s.beats.some((b) => b.say));
-  const ctx = { page, context, config, strict, adapter, report };
+  // `events` is null outside a take, so setup and dry runs log nothing.
+  const take = { t0: 0, events: null, highlighted: false };
+  const event = (type, data = {}) => {
+    if (!take.events) return;
+    if (type === "clearHighlight" && !take.highlighted) return;
+    if (type === "highlight" || type === "clearHighlight")
+      take.highlighted = type === "highlight";
+    take.events.push({
+      t: Math.max(0, Date.now() - take.t0),
+      type,
+      ...compactEventData(data),
+    });
+  };
+  const logPageEvents = async () => {
+    if (!take.events) return;
+    const noted = await page
+      .evaluate(() => window.__demo?.drain?.() ?? [])
+      .catch(() => []);
+    for (const { at, type, ...data } of noted) {
+      if (at < take.t0 || (type !== "scroll" && !take.highlighted)) continue;
+      take.events.push({ t: at - take.t0, type, ...compactEventData(data) });
+    }
+  };
+  page.__director.fast = fast;
+  const ctx = {
+    page,
+    context,
+    config,
+    strict,
+    adapter,
+    report,
+    fast,
+    event,
+    flush: logPageEvents,
+    preview: dryRun,
+  };
   const awake = dryRun ? { release() {} } : keepDisplayAwake();
-  const timeline = readTimeline(config);
+  const timeline = dryRun
+    ? { scenes: {} }
+    : retireLegacyTakes(config, readTimeline(config));
   timeline.viewport = config.browser.viewport;
   timeline.title = script.title;
   timeline.subtitle = script.subtitle;
@@ -90,8 +201,8 @@ export async function record(
 
       // Park the pointer off the chrome, otherwise a hover tooltip left over from wherever the real
       // mouse happens to sit stays pinned on screen for the whole scene.
-      await parkRealPointer(page);
-      // afas-tooltip also opens on focus, and the app focuses the menu button on load.
+      if (!dryRun) await parkRealPointer(page);
+      // Tooltips can open on focus as well as hover, and many apps focus something on load.
       await page
         .evaluate(() => {
           let el = document.activeElement;
@@ -109,26 +220,25 @@ export async function record(
       await page
         .evaluate(() => window.__demo?.cursor(0, 0, false))
         .catch(() => {});
-      await sleep(400);
+      await pace(400);
 
-      const rect = await viewportRect(page);
       const outFile = segmentPath(config, scene.id);
-      const recorder = dryRun
-        ? { stop: async () => {} }
-        : await startScreenRecording(config, rect, outFile);
+      const recorder = dryRun ? null : await startCapture(config, page, outFile);
       const beats = [];
-      const t0 = Date.now();
-
-      if (scene.card !== false) {
-        await page.evaluate(
-          ([t, s]) => window.__demo?.card(t, s),
-          [scene.title, scene.cardSubtitle ?? script.subtitle ?? ""],
-        );
-        await sleep(config.pacing.cardMs);
-        await page.evaluate(() => window.__demo?.hideCard());
-        await sleep(450);
+      const t0 = recorder?.t0 ?? Date.now();
+      Object.assign(take, {
+        t0,
+        events: recorder ? [] : null,
+        highlighted: false,
+      });
+      const url = page.url();
+      if (dryRun)
+        await page.evaluate((t) => window.__demo?.chapter(t), scene.title);
+      if (!scene.beats.length) {
+        const message = "scene has no beats, so it would record nothing";
+        report?.add({ type: "scene", status: "warn", message });
+        console.warn(`   ⚠️ ${message}`);
       }
-      await page.evaluate((t) => window.__demo?.chapter(t), scene.title);
 
       for (const beat of scene.beats) {
         report?.at({ beat: beat.id, phase: "beat" });
@@ -141,7 +251,8 @@ export async function record(
         await page
           .evaluate(() => window.__demo?.clearHighlight())
           .catch(() => {});
-        if (beat.say)
+        event("clearHighlight");
+        if (beat.say && dryRun)
           await page.evaluate((t) => window.__demo?.caption(t), beat.say);
 
         const actions = runActions(ctx, beat.do);
@@ -149,8 +260,10 @@ export async function record(
           audio?.durationMs ?? 0,
           config.pacing.minBeatMs,
         );
-        await Promise.all([actions, sleep(minimum)]);
-        await sleep(config.pacing.beatPadMs + beat.holdMs);
+        await Promise.all([actions, pace(minimum)]);
+        await pace(config.pacing.beatPadMs + beat.holdMs);
+        await logPageEvents();
+        if (storyboard) await shootBeat(page, config, beat.id, { fast });
 
         const durationMs = Date.now() - t0 - offsetMs;
         beats.push({
@@ -161,33 +274,54 @@ export async function record(
           audio: audio?.file ?? null,
           audioMs: audio?.durationMs ?? 0,
         });
+        const flaw =
+          !beat.say && !beat.do.length
+            ? "beat has neither `say` nor `do`"
+            : narrated && !beat.say
+              ? "beat has no narration"
+              : null;
         report?.beat({
           index: beats.length - 1,
           ms: durationMs,
           audioMs: audio?.durationMs ?? 0,
-          message: narrated && !beat.say ? "beat has no narration" : null,
-          status: narrated && !beat.say ? "warn" : "ok",
+          message: flaw,
+          status: flaw ? "warn" : "ok",
         });
         console.log(
           `   • ${beat.id} ${String(Math.round(durationMs / 100) / 10).padStart(5)}s  ${beat.say.slice(0, 62)}`,
         );
-        if (beat.say) await page.evaluate(() => window.__demo?.caption(""));
+        if (beat.say && dryRun)
+          await page.evaluate(() => window.__demo?.caption(""));
       }
 
-      await sleep(config.pacing.sceneGapMs);
+      await pace(config.pacing.sceneGapMs);
+      await logPageEvents();
       await page.evaluate(() => window.__demo?.reset()).catch(() => {});
-      await recorder.stop();
+      event("clearHighlight");
+      const events = take.events;
+      take.events = null;
+      const taken = await recorder?.stop();
       // Off camera: undo anything the scene left behind in the environment, so the next run of
       // this scene starts from the same state.
       report?.at({ beat: null, phase: "teardown" });
       await runActions(ctx, scene.teardown);
       if (dryRun) continue;
+      console.log(
+        `   ⏱  ${taken.sync.method} sync, ${taken.sync.headMs}ms cut from the head` +
+          `${taken.sync.errorMs === undefined ? "" : `, off by at most ~${taken.sync.errorMs}ms`}`,
+      );
       timeline.scenes[scene.id] = {
         title: scene.title,
         items: scene.items,
         file: outFile,
-        beats,
         recordedAt: new Date().toISOString(),
+        url,
+        card: scene.card !== false,
+        cardSubtitle: scene.cardSubtitle ?? null,
+        captureScale: taken.captureScale,
+        sync: taken.sync,
+        beats,
+        events: events.sort((a, b) => a.t - b.t),
       };
       writeTimeline(config, timeline);
     }
@@ -196,6 +330,8 @@ export async function record(
   } catch (error) {
     // A run that fell over is the single most useful thing a report can say, so say it.
     report?.write(false, error.message.split("\n")[0]);
+    if (storyboard)
+      console.log(`\n🖼  storyboard: ${writeStoryboard(config, script)}`);
     throw error;
   } finally {
     awake.release();
@@ -205,13 +341,14 @@ export async function record(
 
   if (!dryRun) writeTimeline(config, timeline);
   if (report) timeline.dryRun = report.write(true);
+  if (storyboard) timeline.storyboard = writeStoryboard(config, script);
   return timeline;
 }
 
 /**
  * Interactive one-off: opens the app so a human can log in, then stores the session.
- * Polls from Node instead of using waitForFunction, because the AOL login redirects cross-origin
- * and any in-page wait would be destroyed along with the execution context.
+ * Polls from Node instead of using waitForFunction, because a login that redirects cross-origin
+ * destroys the execution context and any in-page wait along with it.
  */
 export async function auth(config, { timeoutMinutes = 10 } = {}) {
   const { browser, context, page, statePath } = await launchBrowser(config, {

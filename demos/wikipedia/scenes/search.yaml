@@ -1,0 +1,30 @@
+title: Searching
+setup:
+  - goto: start
+  - waitFor: { role: searchbox, name: "Search Wikipedia" }
+beats:
+  - say: Suppose you want to know how coffee gets from a farm to your cup.
+    do:
+      - click: { role: searchbox, name: "Search Wikipedia" }
+    hold: 500
+  - say: You do not need to know the exact title of the article.
+    do:
+      # Focusing the box swaps the plain input for a combobox, so type at the caret
+      # rather than at a selector that no longer exists.
+      - type: { text: "Coffee", delay: 140 }
+      - waitFor: { css: "#searchform .cdx-typeahead-search__menu" }
+    hold: 500
+  - say: After a few letters Wikipedia already offers the articles it thinks you mean.
+    do:
+      - highlight:
+          target: "#searchform .cdx-typeahead-search__menu"
+          label: "Suggestions, as you type"
+    hold: 1000
+  - say: Each one carries a short description, so the drink is easy to tell apart from the shop that sells it.
+    hold: 900
+  - say: Choosing one takes you straight to the article, with no results page in between.
+    do:
+      - clearHighlight:
+      - click: { css: "#searchform .cdx-menu-item:first-of-type a" }
+      - waitFor: { css: "#firstHeading" }
+    hold: 800

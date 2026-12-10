@@ -1,0 +1,28 @@
+title: Jumping to what you came for
+setup:
+  - goto: view
+  - waitFor: { css: "#vector-toc" }
+beats:
+  - say: An article this size is a reference, not something anyone reads end to end.
+    do:
+      - highlight:
+          target: "#vector-toc"
+          label: "Contents"
+    hold: 900
+  - say: The list on the left is the whole article in outline, and it follows you down the page.
+    hold: 800
+  - say: A section with more underneath it opens where it stands, so you can look one level deeper without losing your place.
+    do:
+      - clearHighlight:
+      - click: { css: "#toc-Cultivation_and_production > button" }
+      - waitFor: { css: "#toc-Ecological_effects" }
+    hold: 900
+  - say: And picking a line puts you in that part of the article immediately.
+    do:
+      - click: { css: "#toc-Ecological_effects > a" }
+      - waitFor: { css: "#Ecological_effects" }
+    hold: 1000
+  - say: One box and one list, and a very long article stops being intimidating.
+    hold: 600
+teardown:
+  - clearHighlight:
