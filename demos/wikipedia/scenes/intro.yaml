@@ -1,0 +1,27 @@
+title: One box, six million articles
+setup:
+  - goto: start
+  - waitFor: { css: "#mp-topbanner" }
+beats:
+  - say: Almost nobody comes to Wikipedia to browse.
+    hold: 400
+  - say: They arrive with one thing in mind and want to be reading about it within seconds.
+    do:
+      - highlight:
+          target: "#mp-topbanner"
+          label: "The front page, which most people never see"
+    hold: 700
+  - say: So the whole experience is built around the one box that sits at the top of every page.
+    do:
+      - clearHighlight:
+      - {
+          type: highlight,
+          target: "#searchform",
+          label: "Search",
+          scrim: true,
+        }
+    hold: 900
+  - say: Let us use it to look something up.
+    do:
+      - clearHighlight:
+    hold: 400

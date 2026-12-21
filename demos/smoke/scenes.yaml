@@ -6,12 +6,12 @@ scenes:
     card: false
     setup:
       - goto: start
-      - waitFor: "h1"
+      - waitFor: "p"
     beats:
       - do:
-          - highlight: { target: "h1", label: "Kop" }
+          - highlight: { target: "p", label: "Tekst" }
           - wait: 400
           - clearHighlight
       - do:
           - goto: "/"
-          - waitFor: "h1"
+          - waitFor: "p"

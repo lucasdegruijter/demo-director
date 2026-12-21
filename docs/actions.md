@@ -16,7 +16,7 @@ Three shapes, all equivalent where they overlap. Use the shortest one that fits.
 ```
 
 That trailing colon matters. `- clearHighlight` without it is a bare YAML string, and
-only `reload`, `clearHighlight` and `hideCard` are recognised in that form; anything else
+only `reload`, `clearHighlight`, `hideCard` and `zoomOut` are recognised in that form; anything else
 is rejected rather than quietly treated as a pause.
 
 ## Targets
@@ -86,8 +86,11 @@ with pointer events.
 | Action | Value | Options |
 | --- | --- | --- |
 | `fill` | `{ target, text }` | sets a field in one go, no typing animation |
-| `type` | `{ target, text }` or `{ text }` | `delay` (default 65ms). Without a target it types wherever focus already is, which is what comboboxes that open their own search box need. |
-| `press` | a key, or `{ target, key }` | `"Enter"`, `"Control+A"` |
+| `type` | `{ target, text }` or `{ text }` | `delay` (default 65ms). Without a target it types wherever focus already is, which is what comboboxes that open their own search box need. `badge: true` shows the text in a key badge as it is typed. |
+| `press` | a key, or `{ target, key }` | `"Enter"`, `"Control+A"`. Shows the keys as a badge at the bottom of the page; `badge: false` leaves it out. |
+
+Key badges are on for `press` and off for `type`. `theme.keyBadges: { press, typing }` changes
+that for a whole demo, and `badge` on an action overrides both.
 
 Never `press: Escape` to close a menu unless you have checked what the app does with
 it. Some apps take it as "close the whole view".
@@ -116,14 +119,37 @@ These draw the demo's own overlay, not the app.
 
 | Action | Value | Notes |
 | --- | --- | --- |
-| `highlight` | `{ target, label }` | outlines the element and captions it. `scrim: true` dims everything else. Stays up until the next beat, or `clearHighlight`. |
-| `clearHighlight` | — | also lifts the scrim |
-| `card` | `{ title, subtitle }` | a full-screen title card |
-| `hideCard` | — | |
-| `chapter` | text | the small chip in the corner |
+| `highlight` | `{ target, label }` | draws a ring around the element with the label in a callout beside it. `scrim: true` turns it into a spotlight: everything but the element is dimmed. Stays up until the next beat, or `clearHighlight`. |
+| `clearHighlight` | — | also lifts the spotlight |
+| `card` | `{ title, subtitle }` or a title | a full-screen card mid-scene, until `hideCard` or the end of the scene. `kind: stat`, `bullets`, `quote` or `compare` with that kind's fields makes it an [information card](scene-schema.md#information-cards). Logged as a `card` event and drawn by the renderer; a dry run draws the title in the page |
+| `hideCard` | — | ends it; logged as `hideCard` |
+| `chapter` | text | changes the chapter chip |
 
-Scenes show their own card and chapter chip automatically. Reach for `card` only when a
-beat needs one mid-scene.
+The callout goes where the page has room for it: above, below or beside the ring, or inside
+it when the element fills the screen. The ring and callout follow the element if the page
+scrolls underneath them. Colours come from the theme's `accent` and `accent2`.
+
+Scene title cards, captions and the chapter chip are added by `render`, not recorded. A dry
+run draws the caption and the chip in the page anyway, so the storyboard keeps its context.
+Reach for `card` only when a beat needs one mid-scene. It is not part of the picture either:
+a take only notes when it was asked for, with every field you gave it, and `render` draws it
+over the window. The page keeps running underneath, and the narration and subtitles carry on.
+
+## Camera
+
+The renderer zooms by itself on clicks, typing and highlights. These ask for a zoom
+explicitly. They draw nothing in the page and take no time; the zoom is applied by `render`.
+
+| Action | Value | Notes |
+| --- | --- | --- |
+| `zoom` | target, or `{ target, scale, duration }` | zoom in on the element. Without `scale` it fills the frame; without `duration` (ms) it holds until `zoomOut` or the end of the beat. |
+| `zoomOut` | — | back to the whole page |
+
+```yaml
+- zoom: { target: ".totals", scale: 1.8, duration: 2500 }
+- zoom: { role: table }
+- zoomOut:
+```
 
 ## Escape hatch
 

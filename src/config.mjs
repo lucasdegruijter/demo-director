@@ -95,7 +95,7 @@ const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 
 /**
  * Tokens a demo may use in target paths and goto actions, as in `/{environment}/home`. Adapters
- * define what is worth parameterising; `environment` is here because the AFAS adapter needs it.
+ * define what is worth parameterising; `environment` is here because a hosted app often keeps it in the path.
  */
 export function fillVars(config, path) {
   const vars = {

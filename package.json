@@ -13,8 +13,10 @@
   "scripts": {
     "demo:new": "node src/cli.mjs demo:new",
     "demo:list": "node src/cli.mjs demo:list",
+    "scene:new": "node src/cli.mjs scene:new",
     "auth": "node src/cli.mjs auth",
     "probe": "node src/cli.mjs probe",
+    "inspect": "node src/cli.mjs inspect",
     "board": "node src/cli.mjs board",
     "coverage": "node src/cli.mjs coverage",
     "list": "node src/cli.mjs list",
@@ -23,8 +25,11 @@
     "vo:record": "node src/cli.mjs vo:record",
     "vo:check": "node src/cli.mjs vo:check",
     "record": "node src/cli.mjs record",
+    "storyboard": "node src/cli.mjs record --dry-run --fast --storyboard",
+    "browser": "node src/cli.mjs browser",
     "render": "node src/cli.mjs render",
     "demo": "node src/cli.mjs all",
+    "draft": "node src/cli.mjs draft",
     "doctor": "node src/cli.mjs doctor"
   },
   "dependencies": {

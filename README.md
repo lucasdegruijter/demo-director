@@ -3,8 +3,9 @@
 **Write a demo as a script. Let a coding agent shoot it. Read the narration yourself.**
 
 Playwright drives your real application, ffmpeg records the browser, and one audio clip per spoken
-line is laid underneath. Out comes a 1080p MP4 with title cards, chapter markers, highlight rings
-and subtitles already burned in — no editing, no compositing.
+line is laid underneath. Out comes a 1080p MP4 with the browser set in a window on a moving
+background, a camera that zooms in on what is happening, animated title cards, transitions,
+subtitles and chapter markers — no editing, and a restyle is a re-render, never a re-record.
 
 When the UI changes you fix a selector and re-run one scene, instead of re-recording an afternoon.
 
@@ -36,41 +37,44 @@ automating.
 ## Start here
 
 Hand your coding agent [**AGENTS.md**](AGENTS.md) and a list of features. That file is the whole
-workflow contract: interview, confirm scope in writing, then build autonomously and hand back a
-script whose only missing piece is your voice.
+workflow contract: interview, confirm scope in writing, draft every scene in parallel and show you
+a storyboard, then polish and hand back a script whose only missing piece is your voice.
 
 ```
 Read AGENTS.md and build me a demo of <features>.
 ```
 
-It will come back with a scene breakdown and wait for you to say yes before writing anything.
+It will come back with a scene breakdown and wait for you to say yes before writing anything, and
+again with a storyboard — one frame per narrated line — before it polishes.
 
 Prefer to drive it yourself? Skip to [Doing it by hand](#doing-it-by-hand).
 
 ## What a demo looks like
 
-One file. A **scene** is a chapter; a **beat** is one spoken sentence and what happens while it is
+Plain YAML. A **scene** is a chapter; a **beat** is one spoken sentence and what happens while it is
 spoken.
 
 ```yaml
-scenes:
-  - id: cart
-    title: The cart
-    setup: # off camera, before the take starts
-      - goto: /shop
-      - waitFor: { role: heading, name: Products }
-    beats:
-      - say: Adding something to the cart no longer reloads the page.
-        do:
-          - click: { role: button, name: Add to cart }
-          - highlight: { target: ".cart-count", label: "Now 1 item" }
+# demos/checkout/scenes/cart.yaml
+title: The cart
+setup: # off camera, before the take starts
+  - goto: /shop
+  - waitFor: { role: heading, name: Products }
+beats:
+  - say: Adding something to the cart no longer reloads the page.
+    do:
+      - click: { role: button, name: Add to cart }
+      - highlight: { target: ".cart-count", label: "Now 1 item" }
 
-      - say: And you can change the quantity without leaving the page.
-        do:
-          - click: { label: Quantity }
-          - type: { text: "3" }
-          - press: Enter
+  - say: And you can change the quantity without leaving the page.
+    do:
+      - click: { label: Quantity }
+      - type: { text: "3" }
+      - press: Enter
 ```
+
+Each scene is a file, and `scenes.yaml` lists them in the order of the video. That is what lets an
+agent hand every scene to a subagent and show you a storyboard of the whole demo within minutes.
 
 A beat lasts as long as the **longer** of its narration and its actions, so picture and voice stay
 in sync by construction. There are no hand-tuned waits, and swapping a synthetic voice for a human
@@ -84,7 +88,8 @@ the pieces fit together:
 
 | | |
 | --- | --- |
-| [scenes.yaml](demos/wikipedia/scenes.yaml) | the whole script: scenes, beats, setup, teardown |
+| [scenes.yaml](demos/wikipedia/scenes.yaml) | the title and the order of the scenes |
+| [scenes/](demos/wikipedia/scenes) | one file per scene: beats, setup, teardown |
 | [demo.yaml](demos/wikipedia/demo.yaml) | what app, what URL, which adapter |
 | [actions.mjs](demos/wikipedia/actions.mjs) | a custom verb, for something the tool couldn't express |
 | [NOTES.md](demos/wikipedia/NOTES.md) | what the next person needs to know |
@@ -149,7 +154,8 @@ a demo is worth handing to somebody else on its own.
 ```
 demos/<id>/
   demo.yaml      what app, what URL, what it is called
-  scenes.yaml    the script
+  scenes.yaml    the script: title, and the scenes in order
+  scenes/        one file per scene
   actions.mjs    optional: verbs this demo needs and the tool doesn't have
   voice/         narration, one clip per beat        (not tracked; the manifest is)
   out/           segments, timeline, the final video (not tracked)
@@ -158,6 +164,7 @@ demos/<id>/
 
 ```sh
 pnpm run demo:new checkout-flow
+pnpm run scene:new cart --demo checkout-flow
 pnpm run demo:list
 ```
 
@@ -201,7 +208,7 @@ pnpm run record --dry-run --headed --fail-on-warn
 pnpm run probe                     # alt-click any element for a copy-pasteable selector
 ```
 
-A dry run walks the script at real speed, captures nothing, and writes
+A dry run walks the script at real speed (or in seconds with `--fast`), captures nothing, and writes
 `demos/<id>/out/dryrun.json` — every action it attempted, in order, with its status and why it
 failed. `--fail-on-warn` turns that into an exit code, which is what makes the loop something an
 agent can run unattended until the script is clean.
@@ -222,12 +229,13 @@ so a first take always completes. `--strict` makes it a hard failure instead.
 
 | File in `demos/<id>/out/` | What |
 | --- | --- |
-| `<finalName>.mp4` | the final video, 1080p, with chapters |
+| `<finalName>.mp4` | the final video, 1080p, with chapters. Its look comes from the theme: [docs/style.md](docs/style.md) |
 | `captions.srt` | subtitles, from the same narration |
 | `chapters.md` | chapter list with the issue numbers covered |
 | `segments/<scene>.mp4` | per-scene raw takes |
 | `timeline.json` | what was recorded when |
-| `dryrun.json` | the last dry run's verdict |
+| `dryrun.json` | the last dry run's verdict (`dryrun.<scenes>.json` for a `--scenes` run) |
+| `storyboard.html` | one frame per beat with its narration, from `pnpm run storyboard` |
 
 ## The voice-over
 
@@ -279,9 +287,11 @@ fail the run when they throw. See [docs/extending.md](docs/extending.md).
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | the workflow contract for a coding agent |
 | [docs/scene-schema.md](docs/scene-schema.md) | every field of a scene and a beat |
+| [docs/style.md](docs/style.md) | themes, the camera, cards, transitions, music |
 | [docs/actions.md](docs/actions.md) | every action, every option |
 | [docs/commands.md](docs/commands.md) | every command and flag |
 | [docs/extending.md](docs/extending.md) | adding verbs the tool doesn't have |
+| [docs/parallel.md](docs/parallel.md) | writing scenes in parallel: who owns what, what may overlap |
 | [docs/adapters.md](docs/adapters.md) | driving an app that needs more than plain navigation |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | the failures that have already cost time |
 | [docs/conventions.md](docs/conventions.md) | house style |

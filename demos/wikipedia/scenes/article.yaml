@@ -1,0 +1,33 @@
+title: Getting your bearings
+setup:
+  - goto: view
+  - waitFor: { css: "#firstHeading" }
+  - waitForArticle:
+beats:
+  - say: Every article opens the same way, so you always know where to look.
+    do:
+      - highlight:
+          target: "#firstHeading"
+          label: "Title"
+    hold: 700
+  - say: The opening paragraphs summarise the entire subject, and are written to stand on their own.
+    do:
+      - clearHighlight:
+      - highlight:
+          target: "#mw-content-text"
+          label: "The lead, before any section begins"
+    hold: 900
+  - say: Beside them, the panel gathers the plain facts you would otherwise have to dig out of the prose.
+    do:
+      - clearHighlight:
+      - highlight:
+          target: "table.infobox"
+          label: "Facts at a glance"
+    hold: 1000
+  - say: And then the article keeps going, for rather a long way.
+    do:
+      - clearHighlight:
+      - scroll: 2500
+    hold: 800
+teardown:
+  - clearHighlight:

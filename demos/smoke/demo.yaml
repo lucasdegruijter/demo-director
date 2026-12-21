@@ -4,6 +4,6 @@ target:
   startPath: /
 app:
   adapter: generic
-  readySelector: h1
+  readySelector: p
 futurize:
   enabled: false

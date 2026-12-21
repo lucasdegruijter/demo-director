@@ -1,5 +1,9 @@
 import { sleep } from "../shell.mjs";
 
+// A fast dry run keeps a third of the pause; a run that outpaces the app fails on its next wait.
+const settle = (page, ms) =>
+  sleep(page.__director?.fast ? Math.ceil(ms / 3) : ms);
+
 /**
  * AFAS Profit Web. The app boots a client-side router onto `window.afasApp`, keeps its view state
  * on the server (PVM), and is normally served with a hosted podium-js bundle that a developer wants
@@ -141,13 +145,13 @@ async function inAppNavigate(page, url, prefix) {
 async function navigatedTo(page, url) {
   const wanted = new URL(url);
   const start = wanted.searchParams.get("start");
-  for (let attempt = 0; attempt < 24; attempt += 1) {
+  for (let attempt = 0; attempt < 120; attempt += 1) {
     const current = new URL(page.url());
     const arrived = start
       ? current.searchParams.get("start") === start
       : decodeURI(current.pathname) === decodeURI(wanted.pathname);
     if (arrived) return true;
-    await sleep(500);
+    await sleep(100);
   }
   return false;
 }
@@ -212,7 +216,7 @@ export default {
           await inAppNavigate(page, config.target.startUrl, prefix);
           await navigatedTo(page, config.target.startUrl);
           await page.waitForLoadState("networkidle").catch(() => {});
-          await sleep(3000);
+          await settle(page, 3000);
         }
         if (!(await inAppNavigate(page, url, prefix))) break;
         await page.waitForLoadState("networkidle").catch(() => {});
@@ -225,7 +229,7 @@ export default {
       await page.goto(config.target.startUrl, {
         waitUntil: "domcontentloaded",
       });
-      await sleep(3500);
+      await settle(page, 3500);
     }
     return false;
   },

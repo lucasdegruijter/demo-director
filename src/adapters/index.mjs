@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import generic from "./generic.mjs";
@@ -33,13 +33,36 @@ async function baseAdapter(config) {
   );
 }
 
-/** Actions belonging to one demo, in demos/<id>/actions.mjs. No registration, no ceremony. */
 async function demoActions(config) {
   const dir = config.demo?.dir;
-  const file = dir && join(dir, "actions.mjs");
-  if (!file || !existsSync(file)) return {};
-  const module = await import(pathToFileURL(file).href);
-  return module.default ?? module;
+  if (!dir) return {};
+  const files = [];
+  if (existsSync(join(dir, "actions.mjs"))) files.push("actions.mjs");
+  if (existsSync(join(dir, "actions")))
+    for (const name of readdirSync(join(dir, "actions")).sort())
+      if (name.endsWith(".mjs")) files.push(`actions/${name}`);
+
+  const verbs = {};
+  const owner = {};
+  for (const file of files) {
+    let module;
+    try {
+      module = await import(pathToFileURL(join(dir, file)).href);
+    } catch (error) {
+      throw new Error(
+        `demos/${config.demo.id}/${file} failed to load: ${error.message}`,
+      );
+    }
+    for (const [verb, run] of Object.entries(module.default ?? module)) {
+      if (owner[verb])
+        throw new Error(
+          `demos/${config.demo.id}: the verb "${verb}" is defined in both ${owner[verb]} and ${file}. Keep one.`,
+        );
+      owner[verb] = file;
+      verbs[verb] = run;
+    }
+  }
+  return verbs;
 }
 
 export async function resolveAdapter(config) {
