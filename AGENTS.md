@@ -28,7 +28,7 @@ check: get there in minutes, not after everything is perfect.
 Ask, briefly:
 
 - What are we demonstrating? Which features, concretely?
-- Who is watching, and what do they already know?
+- Who is watching, and what do they already know? Assume developers unless told otherwise.
 - Is there a tracked list of what shipped — a GitHub project, a milestone?
 - Which environment, and is it already running?
 - Roughly how long?
@@ -124,6 +124,7 @@ You are writing ONE scene of a scripted screen demo in this repository. Aim for 
 clean fast dry run and one draft line of narration per beat. Do not tune pacing.
 
 Demo:      <id> — <what it is for, who watches, what they already know>
+Tone:      <for developers: peer to peer, no basics; name the feature or behaviour plainly>
 Scene:     <scene> — <title>
 Intent:    <what the viewer should take away, one or two sentences>
 Starts at: <URL or screen, and how setup gets there>
@@ -289,6 +290,12 @@ than rushing the pacing.
 screen. Say why it matters.
 
 **One idea per beat.** A sentence with "and then" in it is two beats.
+
+**Talk to developers as peers.** The default viewer is a technical colleague. They know
+software and the product's basics, not every feature, old or new. So introduce a feature
+or the problem it solves in one line, then show it. Do not explain what a filter, a grid or
+a dropdown is, do not sell, and do not repeat what the screen already shows. "Je kunt nu
+eenvoudig…" is filler; say what changed and what it unblocks.
 
 ## When something will not work
 

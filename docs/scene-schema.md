@@ -210,4 +210,6 @@ down. `vo:check` will tell you; it is not a warning to skip past.
 - Under about twelve minutes total. Past that nobody finishes it.
 - Never narrate the mechanics. "Klik op Filter" is not narration, it is a caption for
   something they can already see.
+- Write for a technical viewer: name what changed and what it unblocks, without explaining
+  basic UI or selling it. Context for an unfamiliar feature is one line, not a tutorial.
 - Highlight the thing you are talking about. An unhighlighted grid is a wall of text.
