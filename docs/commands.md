@@ -52,7 +52,7 @@ otherwise pass `--demo <id>` or set `"demo"` in `config.local.json`.
 | `--allow-tts-gaps` | `record`, `voice` | fill missing hand-recorded clips with synthetic speech |
 | `--force` | `voice`, `vo:record` | redo work that is already done |
 | `--from <beat-id>` | `vo:record` | resume from a line |
-| `--device <name>` | `vo:record` | audio input; `--device ""` lists them |
+| `--device <name>` | `vo:record` | audio input, else `voice.manual.inputDevice`; `--device ""` lists them. A silent take is flagged. |
 | `--no-futurize` | `record` | `afas` adapter only |
 
 A dry run is headless unless you pass `--headed`, and needs neither ffmpeg nor screen

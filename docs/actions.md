@@ -100,7 +100,7 @@ it. Some apps take it as "close the whole view".
 | Action | Value | Options |
 | --- | --- | --- |
 | `wait` | milliseconds | |
-| `waitFor` | target | `state: visible\|hidden\|attached\|detached`, `timeout` (default 30000) |
+| `waitFor` | target | `state: visible\|hidden\|attached\|detached`, `timeout` (default 30000); beside the key or inside `{ target, state }` |
 
 Prefer `waitFor` over `wait`. A fixed wait is either too short on a slow day or dead air
 on a fast one.

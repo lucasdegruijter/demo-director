@@ -240,6 +240,30 @@ async function trimTail(file, trimMs) {
   }
 }
 
+const SILENT_PEAK_DB = -60;
+
+async function peakDb(file) {
+  const out = await new Promise((resolvePromise) => {
+    let stderr = "";
+    const child = spawn("ffmpeg", [
+      "-hide_banner",
+      "-i",
+      file,
+      "-af",
+      "volumedetect",
+      "-f",
+      "null",
+      "-",
+    ]);
+    child.stderr.on("data", (chunk) => (stderr += chunk));
+    child.on("close", () => resolvePromise(stderr));
+    child.on("error", () => resolvePromise(""));
+  });
+  const match = out.match(/max_volume:\s*(-?[\d.]+|-inf) dB/);
+  if (!match) return 0;
+  return match[1] === "-inf" ? -Infinity : Number(match[1]);
+}
+
 /**
  * Reads one keystroke, so a take is started, kept or redone without an extra Enter. Returns the
  * lowercased character, or "" for Enter. Falls back to line input when stdin is not a terminal.
@@ -275,8 +299,7 @@ export async function recordClips(
   script,
   { device, from, scenes, force = false } = {},
 ) {
-  const input =
-    device ?? config.voice.manual?.inputDevice ?? (IS_WINDOWS ? null : "0");
+  const input = device ?? config.voice.manual?.inputDevice;
   if (!input) {
     const devices = await listInputDevices();
     throw new Error(
@@ -368,6 +391,11 @@ export async function recordClips(
         config.voice.manual?.trimTailMs ?? 0,
       );
       console.log(`   ${(durationMs / 1000).toFixed(1)}s`);
+      if ((await peakDb(file)) < SILENT_PEAK_DB)
+        console.log(
+          `⚠️  deze opname is stil — neemt '${input}' wel je microfoon op? ` +
+            "Kies een andere met --device of voice.manual.inputDevice.",
+        );
       await play(file);
 
       let retake = false;

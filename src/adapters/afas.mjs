@@ -10,13 +10,9 @@ const settle = (page, ms) =>
  * to swap for a local build.
  */
 
-/**
- * Redirects the hosted environment's podium-js bundle to the locally served build.
- * Playwright can do the redirect plus the CSP strip in-process, so the demo run needs no browser
- * extension and is reproducible on any machine.
- */
+/** Redirects the hosted environment's podium-js bundle to the locally served build. */
 async function applyFuturizer(context, config) {
-  const { localBundleUrl, stripCsp } = config.futurize;
+  const { localBundleUrl } = config.futurize;
 
   // Playwright gives precedence to the most recently registered route, so the generic asset
   // rule is registered first and the hashed entry point last. The other way around a stale
@@ -41,33 +37,42 @@ async function applyFuturizer(context, config) {
       await serveLocal(route, `${localBundleUrl}/podium-js.js`);
     },
   );
+}
 
-  if (stripCsp) {
-    await context.route("**/*", async (route) => {
-      const request = route.request();
-      // The AD host answers the sign-in handshake with Negotiate/NTLM, which Playwright's request
-      // context cannot speak: it hangs until the timeout. Only Chromium itself can complete it.
-      if (
-        request.resourceType() !== "document" ||
-        new URL(request.url()).pathname.includes("/authentication/")
-      )
-        return route.fallback();
-      try {
-        const response = await route.fetch({ timeout: 20000 });
-        const headers = { ...response.headers() };
-        for (const key of Object.keys(headers)) {
+// Redirects are left to the browser, so the sign-in hops still run in Chromium.
+async function rewriteAppDocuments(context, config, { stripCsp, bundleHost }) {
+  const appOrigin = new URL(config.target.baseUrl).origin;
+  await context.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    // The sign-in handshake is Negotiate/NTLM, which only Chromium itself can complete.
+    if (
+      request.resourceType() !== "document" ||
+      request.method() !== "GET" ||
+      url.origin !== appOrigin ||
+      url.pathname.includes("/authentication/")
+    )
+      return route.fallback();
+    try {
+      const response = await route.fetch({ timeout: 20000, maxRedirects: 0 });
+      const headers = { ...response.headers() };
+      if (stripCsp)
+        for (const key of Object.keys(headers))
           if (key.toLowerCase().startsWith("content-security-policy"))
             delete headers[key];
-        }
-        await route.fulfill({ response, headers });
-      } catch (error) {
-        console.warn(
-          `⚠️  futurizer: could not re-fetch ${request.url()} to strip the CSP (${error.message.split("\n")[0]}) — letting the browser load it.`,
+      let body = await response.body();
+      if (bundleHost?.from && body.includes(bundleHost.from))
+        body = Buffer.from(
+          body.toString("utf8").replaceAll(bundleHost.from, bundleHost.to),
         );
-        await route.fallback();
-      }
-    });
-  }
+      await route.fulfill({ response, headers, body });
+    } catch (error) {
+      console.warn(
+        `⚠️  afas: could not re-fetch ${request.url()} (${error.message.split("\n")[0]}) — letting the browser load it.`,
+      );
+      await route.fallback();
+    }
+  });
 }
 
 async function serveLocal(route, url) {
@@ -168,11 +173,72 @@ async function appIsLoaded(context) {
   return false;
 }
 
+// Only plain data is walked: the app runtime behind it never ends.
+async function pvmWebIds(page, action, value) {
+  const webId = action.webId ?? value?.webId;
+  if (webId != null) return [webId];
+  const find = action.find ?? value?.find;
+  if (!find) throw new Error("pvm action needs a webId or a find");
+  const ids = await page.evaluate((wanted) => {
+    const found = new Set();
+    const seen = new Set();
+    const isData = (node) =>
+      Array.isArray(node) || Object.getPrototypeOf(node) === Object.prototype;
+    const matches = (node) =>
+      Object.entries(wanted).every(([key, v]) => String(node[key]) === String(v));
+    const walk = (node, depth) => {
+      if (!node || typeof node !== "object" || seen.has(node) || depth > 40)
+        return;
+      if (!isData(node)) return;
+      seen.add(node);
+      if (node.WebId != null && matches(node)) found.add(String(node.WebId));
+      for (const child of Object.values(node)) walk(child, depth + 1);
+    };
+    walk(window.afasApp?.dev?.inspect()?.formStack, 0);
+    return [...found];
+  }, find);
+  if (!ids.length)
+    throw new Error(`no view-model object matches ${JSON.stringify(find)}`);
+  return ids;
+}
+
+const lastReload = new WeakMap();
+
+// A redirect's landing page is not routed, so it misses the bundle rewrite until loaded again.
+async function reloadUnbootedApp(context, config) {
+  const appOrigin = new URL(config.target.baseUrl).origin;
+  for (const page of context.pages()) {
+    if (page.isClosed() || Date.now() - (lastReload.get(page) ?? 0) < 10000)
+      continue;
+    const url = new URL(page.url());
+    if (url.origin !== appOrigin || url.pathname.includes("/authentication/"))
+      continue;
+    const settled = await page
+      .waitForLoadState("load", { timeout: 1000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!settled) continue;
+    await sleep(3000);
+    if (await page.evaluate(() => !!window.afasApp).catch(() => true)) continue;
+    lastReload.set(page, Date.now());
+    await page
+      .goto(page.url(), { waitUntil: "domcontentloaded" })
+      .catch(() => {});
+  }
+}
+
 export default {
   name: "afas",
 
   async onContextReady(context, config) {
-    if (config.futurize?.enabled) await applyFuturizer(context, config);
+    const futurize = !!config.futurize?.enabled;
+    if (futurize) await applyFuturizer(context, config);
+    const stripCsp = futurize && !!config.futurize.stripCsp;
+    if (stripCsp || config.bundleHost?.from)
+      await rewriteAppDocuments(context, config, {
+        stripCsp,
+        bundleHost: config.bundleHost,
+      });
   },
 
   /**
@@ -255,8 +321,10 @@ export default {
       .catch(() => false);
   },
 
-  async isSignedIn(context) {
-    return appIsLoaded(context);
+  async isSignedIn(context, config) {
+    if (await appIsLoaded(context)) return true;
+    if (config.bundleHost?.from) await reloadUnbootedApp(context, config);
+    return false;
   },
 
   async doctorChecks(config) {
@@ -283,26 +351,32 @@ export default {
   },
 
   actions: {
+    /** Not awaited: a command that asks a question finishes only once a later action answers it. */
     async pvmInvoke({ page }, action, value) {
-      await page.evaluate(
-        ([webId, target]) =>
-          window.afasApp?.dev?.inspect()?.sendInvokeCommandEvent(webId, target),
-        [action.webId ?? value?.webId, action.target ?? value?.target],
-      );
+      const target = action.target ?? value?.target;
+      for (const webId of await pvmWebIds(page, action, value))
+        await page.evaluate(
+          ([id, command]) => {
+            window.afasApp?.dev
+              ?.inspect()
+              ?.sendInvokeCommandEvent(id, command);
+          },
+          [webId, target],
+        );
     },
 
     async pvmSet({ page }, action, value) {
-      await page.evaluate(
-        ([webId, target, v]) =>
-          window.afasApp?.dev
-            ?.inspect()
-            ?.sendPropertyChangedEvent(webId, target, v),
-        [
-          action.webId ?? value?.webId,
-          action.target ?? value?.target,
-          action.newValue ?? value?.value,
-        ],
-      );
+      const target = action.target ?? value?.target;
+      const newValue = action.newValue ?? value?.value;
+      for (const webId of await pvmWebIds(page, action, value))
+        await page.evaluate(
+          ([id, property, v]) => {
+            window.afasApp?.dev
+              ?.inspect()
+              ?.sendPropertyChangedEvent(id, property, v);
+          },
+          [webId, target, newValue],
+        );
     },
   },
 
