@@ -31,8 +31,26 @@ gave one, then network idle. That is enough for most apps.
 
 Drives Profit Web. Handles the Podium futurizer, the in-app router (a deep link to a
 process is slow and sometimes impossible, so it routes client-side instead), the AOL
-login probe, and the dev-key dialog. Adds two actions, `pvmInvoke` and `pvmSet`, for
-reaching into the view model where no selector will do.
+login probe, and the dev-key dialog.
+
+An environment that imports its podium-js bundle over plain http from another machine is
+blocked by Chromium as mixed content. Point it at the same bundle through localhost in
+`config.local.json`; `auth` loads the page once more after sign-in so the rewrite applies:
+
+```json
+"bundleHost": { "from": "http://10.211.55.2:2000", "to": "http://localhost:2000" }
+```
+
+Two actions reach into the view model where no selector will do. Name the object by
+`webId`, or by `find`, which matches every object under the open forms whose fields equal
+the given values. `pvmInvoke` does not wait for the command, so a command that asks a
+question is answered by the next action:
+
+```yaml
+- pvmInvoke: { find: { WebType: IUserFilter, Description: Demo filter }, target: DeleteCommand }
+- click: { role: button, name: Ja, exact: true }
+- pvmSet: { webId: 4711, target: Value, value: 2026 }
+```
 
 ## Writing one
 

@@ -374,9 +374,9 @@ export async function runAction(ctx, rawAction) {
       break;
 
     case "waitFor":
-      await locate(page, value).waitFor({
-        state: action.state ?? "visible",
-        timeout: action.timeout ?? 30000,
+      await locate(page, value?.target ?? value).waitFor({
+        state: action.state ?? value?.state ?? "visible",
+        timeout: action.timeout ?? value?.timeout ?? 30000,
       });
       break;
 
